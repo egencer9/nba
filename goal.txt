@@ -1,0 +1,6 @@
+Claim: predict the 1st quarter score
+First quarter possession x off efficacy of the team in 1st quarter = a
+
+First quarter possession X deff efficiency of oppenent in first quarter = b 
+a+b / 2 = projecitve first quarter score of first team
+Do for it opposing team then calculate 

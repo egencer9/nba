@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cup Quarterfinal Fair Odds</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a pricing sheet a bettor or analyst would check before tip-off
+   IDEA the bookmaker's printed odds sheet, set on a hardwood court band
+   PICTURE per game, the model's spread of possible margins with home-win area shaded and the market line marked
+   COLOUR maple hardwood band, near-black ink, Cup red for the market, deep court brown for the home side
+   TYPE Oswald (jersey lettering) + Inter
+   LAYOUT finding band on maple; 2x2 game cards on laptop, one column on phone; method and calibration below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#14110e);--ink:light-dark(#1b1714,#f2ece4);--mute:light-dark(#6b6159,#a89d92);--maple:light-dark(#e2b57a,#5a4128);--mapleInk:light-dark(#2a1d10,#f6e6d2);--home:light-dark(#6b3a1c,#d79a64);--away:light-dark(#e9d3b4,#4a3a2c);--red:light-dark(#c8102e,#ff5a6e);--line:light-dark(#e6ded4,#2f2822);--card:light-dark(#fbf8f4,#1c1814)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--maple);color:var(--mapleInk);background-image:repeating-linear-gradient(90deg,transparent 0 46px,color-mix(in srgb,var(--mapleInk) 7%,transparent) 46px 48px)}
+h1,h2,h3{font-family:Oswald,Impact,sans-serif;font-weight:600;letter-spacing:-.01em;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,48px);max-width:24ch}
+.lede{max-width:68ch;margin:14px 0 0;font-size:17px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px 28px;margin-top:22px}
+.facts b{display:block;font:600 clamp(24px,3vw,32px)/1.1 Oswald,sans-serif}
+.facts span{font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 18px 14px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.when{font-size:14px;color:var(--mute);white-space:nowrap}
+.score{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:end;gap:10px;margin:12px 0 4px}
+.score .t{font-size:14px;color:var(--mute)}
+.score .n{font:600 clamp(30px,4vw,40px)/1 Oswald,sans-serif;white-space:nowrap}
+.score .r{text-align:right}
+.score .mid{font-size:13px;color:var(--mute);text-align:center;padding-bottom:6px;white-space:nowrap}
+.fig{position:relative;height:170px;margin:6px 0 4px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px Inter,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td.k{font-weight:600}
+.lean{color:var(--red);font-weight:600}
+.note{font-size:14px;color:var(--mute);margin:10px 0 0}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:36px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:12px}
+code{font-size:14px;overflow-wrap:anywhere}
+.f{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;font-size:15px;line-height:1.7}
+.cal td:nth-child(n+2){font-variant-numeric:tabular-nums}
+.bar{height:10px;background:var(--home);border-radius:2px}
+.warn{border-left:3px solid var(--red);padding:2px 0 2px 12px;margin:14px 0 0}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.score .n{font-size:30px}}
+</style>
+</head>
+<body>
+<section class="band top">
+  <div class="wrap">
+    <h1>The formula takes the underdog against the spread in all four Cup quarterfinals</h1>
+    <p class="lede">Fair odds from the pace × efficiency formula, recent games weighted more, for the NBA Cup quarterfinals on Dec 4–5 (US). Times are Turkey time. Market lines are from ESPN; prices were not shown, so a standard −110 (1.91) is assumed for spreads and totals.</p>
+    <div class="facts" id="facts"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap grid" id="games"></div>
+  <p class="wrap note">Chart: the model's range of possible home margins (normal curve, standard deviation 14.0 pts, measured on 247 past games). Dark area = home team wins. Red dashed line = margin the market expects (minus the home spread). <b class="lean">Red</b> in the tables = the side the model leans to.</p>
+</section>
+
+<section class="band" style="border-top:1px solid var(--line)">
+  <div class="wrap two">
+    <div>
+      <h2>How the odds are made</h2>
+      <div class="f">
+        Poss = (Pace<sub>A</sub> + Pace<sub>B</sub>) / 2<br>
+        Weight of an earlier game = 0.5<sup>days ago / 30</sup><br>
+        PTS<sub>A</sub> = Poss × (OffEff<sub>A</sub> + DefEff<sub>B</sub>) / 200 ± 0.65 home/away<br>
+        P(home wins) = Φ(margin / 14.0)<br>
+        P(home covers) = Φ((margin + home spread) / 14.0)<br>
+        P(over) = 1 − Φ((line − (total − 2.0)) / 18.0)<br>
+        Fair odds = 1 / P
+      </div>
+      <p class="note">Totals are lowered by 2.0 points because the model over-projected game totals by that much on past games. Efficiencies are points per 100 possessions; pace is Basketball-Reference's season figure as of Dec 3.</p>
+      <p class="warn">The model knows nothing about injuries or lineups; the market does. On past games it picked 61% of winners against simple baselines, but it has never been tested against betting lines. Treat a gap with the market as a question, not a bet.</p>
+    </div>
+    <div>
+      <h2>Are the probabilities honest?</h2>
+      <p class="note" style="margin-top:0">Home-win probability vs what happened, 247 past games</p>
+      <div class="scroll"><table class="cal"><thead><tr><th>Model said</th><th>Games</th><th>Avg predicted</th><th>Actual</th><th style="width:30%"></th></tr></thead><tbody id="cal"></tbody></table></div>
+      <p class="note">Predictions line up with outcomes, so the 14-point spread of errors is a fair basis for the odds. Brier score 0.219 vs 0.250 for a coin flip.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const G=[
+{when:"Sat Dec 5, 03:00",away:"76ers",home:"Hawks",pa:112.5,ph:114.4,poss:99.7,margin:1.94,total:226.9,totalAdj:224.9,pHome:0.5552,spread:1.5,pCover:0.5972,line:226.5,pOver:0.4638},
+{when:"Sat Dec 5, 05:30",away:"Spurs",home:"Mavericks",pa:113.9,ph:109.5,poss:98.4,margin:-4.37,total:223.3,totalAdj:221.3,pHome:0.3774,spread:8.5,pCover:0.6162,line:224.5,pOver:0.4294},
+{when:"Sun Dec 6, 03:30",away:"Celtics",home:"Pistons",pa:105.3,ph:105.7,poss:96.0,margin:0.38,total:211.0,totalAdj:208.9,pHome:0.5110,spread:2.5,pCover:0.5817,line:207.5,pOver:0.5315},
+{when:"Sun Dec 6, 06:00",away:"Grizzlies",home:"Trail Blazers",pa:111.0,ph:112.2,poss:98.2,margin:1.24,total:223.1,totalAdj:221.1,pHome:0.5354,spread:-4.5,pCover:0.4078,line:224.5,pOver:0.4253}];
+const CAL=[["under 40%",55,.32,.27],["40–50%",50,.45,.44],["50–60%",52,.55,.52],["60–70%",58,.65,.69],["70% +",32,.76,.81]];
+const SD=14.0, BE=1/1.909;
+const dec=p=>(1/p).toFixed(2);
+const pct=p=>(100*p).toFixed(1)+"%";
+const sg=x=>(x>0?"+":x<0?"−":"")+Math.abs(x).toFixed(1);
+const row=(label,p,cls,mkt)=>`<tr><td class="${cls}">${label}</td><td class="${cls}">${pct(p)}</td><td>${dec(p)}</td><td>${mkt}</td></tr>`;
+const ab=t=>({"Trail Blazers":"Blazers","Mavericks":"Mavs"}[t]||t);
+document.getElementById("games").innerHTML=G.map((g,i)=>{
+  const pa=1-g.pHome, ca=1-g.pCover, pu=1-g.pOver;
+  const L=(a,b)=>a>b?["lean",""]:["","lean"];
+  const [mh,ma]=L(g.pHome,pa),[sh,sa]=L(g.pCover,ca),[so,su]=L(g.pOver,pu);
+  return `<article class="card">
+  <div class="head"><h3 style="font-size:22px">${g.away} @ ${g.home}</h3><span class="when">${g.when}</span></div>
+  <div class="score"><div><div class="t">${g.away}</div><div class="n">${g.pa.toFixed(1)}</div></div>
+  <div class="mid">${g.poss.toFixed(1)} poss</div>
+  <div class="r"><div class="t">${g.home}</div><div class="n">${g.ph.toFixed(1)}</div></div></div>
+  <div class="fig"><svg id="c${i}" role="img" aria-label="Distribution of ${g.home} margin"></svg></div>
+  <div class="scroll"><table><thead><tr><th>Market</th><th>Model P</th><th>Fair odds</th><th>Line</th></tr></thead><tbody>
+  ${row(ab(g.home)+" win",g.pHome,mh,"—")}${row(ab(g.away)+" win",pa,ma,"—")}
+  ${row(ab(g.home)+" "+sg(g.spread),g.pCover,sh,"1.91")}${row(ab(g.away)+" "+sg(-g.spread),ca,sa,"1.91")}
+  ${row("Over "+g.line,g.pOver,so,"1.91")}${row("Under "+g.line,pu,su,"1.91")}
+  </tbody></table></div>
+  <p class="note">Projected total ${g.total.toFixed(1)} (${g.totalAdj.toFixed(1)} after −2.0 bias fix). Break-even at 1.91 is ${pct(BE)}.</p>
+  </article>`}).join("");
+
+const lean=G.map(g=>g.pCover>.5?g.home:g.away);
+const facts=[
+  [G.filter(g=>(g.pCover>.5)===(g.spread>0)).length+" of 4","spread leans go to the market underdog"],
+  [Math.max(...G.map(g=>Math.max(g.pCover,1-g.pCover))).toLocaleString("en",{style:"percent",maximumFractionDigits:0}),"strongest spread lean (Mavs +8.5)"],
+  [G.filter(g=>g.pOver<.5).length+" of 4","totals lean under"],
+  ["±14.0 pts","typical miss on the margin"]];
+document.getElementById("facts").innerHTML=facts.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join("");
+
+document.getElementById("cal").innerHTML=CAL.map(c=>`<tr><td>${c[0]}</td><td>${c[1]}</td><td>${pct(c[2])}</td><td>${pct(c[3])}</td><td><div class="bar" style="width:${c[3]*100}%"></div></td></tr>`).join("");
+
+const pdf=x=>Math.exp(-(x*x)/2);
+const draw=()=>{G.forEach((g,i)=>{
+  const s=document.getElementById("c"+i); if(!s) return;
+  const W=s.clientWidth,H=s.clientHeight,ml=8,mr=8,mt=40,mb=26;
+  const X=v=>ml+(v+40)/80*(W-ml-mr), Y=v=>H-mb-v*(H-mt-mb);
+  let left="",right="";
+  for(let v=-40;v<=40;v+=0.5){const y=Y(pdf((v-g.margin)/SD)),p=`${X(v).toFixed(1)},${y.toFixed(1)} `; if(v<=0) left+=p; if(v>=0) right+=p;}
+  const base=Y(0);
+  const step=W<520?20:10; let ticks="";
+  for(let v=-40;v<=40;v+=step){ticks+=`<line x1="${X(v)}" x2="${X(v)}" y1="${base}" y2="${base+4}" stroke="var(--mute)"/><text x="${X(v)}" y="${H-6}" text-anchor="middle" style="fill:var(--mute)">${v>0?"+"+v:v===0?"0":"−"+(-v)}</text>`;}
+  const mk=-g.spread, mx=X(g.margin), kx=X(mk), modelRight=g.margin>=mk;
+  const lab=(x,y,txt,right,col)=>`<text x="${x+(right?6:-6)}" y="${y}" text-anchor="${right?"start":"end"}" style="fill:${col}">${txt}</text>`;
+  s.innerHTML=`<polygon points="${X(-40)},${base} ${left}${X(0)},${base}" fill="var(--away)"/>
+  <polygon points="${X(0)},${base} ${right}${X(40)},${base}" fill="var(--home)" opacity=".85"/>
+  <line x1="${X(-40)}" x2="${X(40)}" y1="${base}" y2="${base}" stroke="var(--mute)"/>
+  ${ticks}
+  <line x1="${mx}" x2="${mx}" y1="${mt-12}" y2="${base}" stroke="var(--ink)" stroke-width="2"/>
+  <line x1="${kx}" x2="${kx}" y1="${mt-30}" y2="${base}" stroke="var(--red)" stroke-width="2" stroke-dasharray="5 4"/>
+  ${lab(mx,mt-2,"Model "+sg(g.margin),modelRight,"var(--ink)")}
+  ${lab(kx,mt-20,"Market "+sg(mk),!modelRight,"var(--red)")}
+  <text x="${X(-38)}" y="${base-8}" style="fill:var(--mute)">← ${ab(g.away)}</text>
+  <text x="${X(38)}" y="${base-8}" text-anchor="end" style="fill:var(--mute)">${ab(g.home)} →</text>`;
+});};
+const ro=new ResizeObserver(draw); document.querySelectorAll(".fig").forEach(f=>ro.observe(f)); draw();
+}
+</script>
+</body>
+</html>

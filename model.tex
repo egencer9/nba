@@ -1,0 +1,246 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+\title{NBA Full-Game Score Model and Fair Odds}
+\author{}
+\date{Data through 3 December 2026 (325 games)}
+
+\begin{document}
+\maketitle
+
+\section*{Summary}
+The model projects each team's points as
+\emph{expected possessions} $\times$ \emph{the average of its offensive efficiency and the opponent's defensive efficiency},
+with recent games weighted more and a small home-court term.
+Margins and totals are turned into win and over/under probabilities with a normal distribution,
+and probabilities into fair decimal odds.
+On the last 124 games of a walk-forward backtest it picked 62\% of winners,
+with an average error of 9.1 points per team and 15.0 points on the game total.
+
+\section{Data}
+\begin{itemize}
+  \item Scores and NBA Cup labels: ESPN scoreboard pages, all 325 games from 20 October to 3 December 2026.
+        Every team's win--loss record matches ESPN's standings.
+  \item Box-score counts for both teams in every game (FGA, ORB, TOV, FTA):
+        Basketball-Reference team game logs. They match the ESPN data exactly on teams, scores and dates.
+  \item Every quantity below is computed only from games played \emph{before} the game being predicted.
+\end{itemize}
+
+\section{The model}
+
+\subsection{Possessions in a past game}
+For team $X$ in game $g$:
+\[
+\text{Poss}_{X,g} = \text{FGA}_{X,g} - \text{ORB}_{X,g} + \text{TOV}_{X,g} + 0.44\,\text{FTA}_{X,g}
+\]
+\[
+\text{Poss}_g = \tfrac{1}{2}\left(\text{Poss}_{A,g} + \text{Poss}_{B,g}\right),
+\qquad
+\text{Pace}_g = \text{Poss}_g \cdot \frac{48}{48 + 5\,\text{OT}_g}
+\]
+\textit{Reasoning.} This is the standard box-score estimate of possessions: a possession ends with a shot
+that is not rebounded by the offence, a turnover, or free throws (about 0.44 of free-throw attempts end a possession).
+Both teams have the same number of possessions, so the two estimates are averaged to reduce noise.
+Pace is scaled to 48 minutes so that overtime games do not look faster than they were.
+
+\subsection{Recency weight}
+For a game played $d_g$ days before the game being predicted:
+\[
+w_g = 0.5^{\,d_g/30}
+\]
+\textit{Reasoning.} Team strength changes during a season (injuries, rotations, trades).
+A 30-day half-life means a month-old game counts half as much as last night's game.
+In the backtest, removing recency weighting raised the error from 9.09 to 9.40 points per team.
+It was the single most useful ingredient.
+
+\subsection{Pace estimates}
+With $\mathcal{G}_X$ the earlier games of team $X$ and $\mathcal{G}$ all earlier games in the league:
+\[
+\text{Pace}_{\text{lg}} = \frac{\sum_{g\in\mathcal{G}} w_g\,\text{Pace}_g + k\cdot 99}{\sum_{g\in\mathcal{G}} w_g + k},
+\qquad
+\text{Pace}_X = \frac{\sum_{g\in\mathcal{G}_X} w_g\,\text{Pace}_g + k\cdot \text{Pace}_{\text{lg}}}{\sum_{g\in\mathcal{G}_X} w_g + k},
+\qquad k = 3
+\]
+\textit{Reasoning.} The $k=3$ term acts like three games at league-average pace.
+It only matters in the first days of the season, when a team has played one or two games.
+
+\subsection{Expected possessions in the game (league-adjusted)}
+\[
+\boxed{\;\widehat{\text{Poss}} = \text{Pace}_A + \text{Pace}_B - \text{Pace}_{\text{lg}}\;}
+\]
+\textit{Reasoning.} Each team pushes the game's tempo away from the league average by its own amount,
+so the effects add: two fast teams play a faster game than either one's average suggests,
+and two slow teams a slower one.
+The simple average $\tfrac12(\text{Pace}_A + \text{Pace}_B)$ cannot capture this.
+The two versions differ by at most about $\pm 2.3$ possessions and agree on average,
+so the change matters mainly for totals (see Section~4).
+
+\subsection{Efficiencies (points per 100 possessions)}
+\[
+\text{Off}_X = 100\cdot
+\frac{\sum_{g\in\mathcal{G}_X} w_g\,\text{PTS}_{X,g}}{\sum_{g\in\mathcal{G}_X} w_g\,\text{Poss}_g},
+\qquad
+\text{Def}_X = 100\cdot
+\frac{\sum_{g\in\mathcal{G}_X} w_g\,\text{OppPTS}_{X,g}}{\sum_{g\in\mathcal{G}_X} w_g\,\text{Poss}_g}
+\]
+\textit{Reasoning.} Dividing by possessions separates how well a team scores from how fast it plays.
+Overtime cancels out, because points and possessions both include it.
+$\text{Def}_X$ is points \emph{allowed}, so a lower value is a better defence.
+
+\subsection{Projected points}
+\[
+\boxed{\;
+\widehat{\text{PTS}}_A = \widehat{\text{Poss}}\cdot\frac{\text{Off}_A + \text{Def}_B}{200} + H_A,
+\qquad
+\widehat{\text{PTS}}_B = \widehat{\text{Poss}}\cdot\frac{\text{Off}_B + \text{Def}_A}{200} + H_B
+\;}
+\]
+\[
+H =
+\begin{cases}
++0.65 & \text{home team}\\
+-0.65 & \text{away team}
+\end{cases}
+\]
+\textit{Reasoning.} This is the original idea of the project: a team's scoring rate in this game is
+the average of how well it usually scores and how much its opponent usually allows.
+The division by 200 combines that average (/2) with the per-100-possessions scale (/100).
+The home term is half of the measured home margin of about $+1.3$ points.
+
+\subsection{Margin and total}
+\[
+\hat m_A = \widehat{\text{PTS}}_A - \widehat{\text{PTS}}_B,
+\qquad
+\widehat{\text{Total}} = \widehat{\text{PTS}}_A + \widehat{\text{PTS}}_B
+\]
+
+\subsection{Probabilities}
+The actual margin and total are modelled as normal around the projections:
+\[
+m_A \sim \mathcal{N}(\hat m_A,\ \sigma_m^2),\qquad
+\text{Total} \sim \mathcal{N}(\widehat{\text{Total}},\ \sigma_T^2),\qquad
+\sigma_m = 14,\quad \sigma_T = 18
+\]
+\[
+P(A\text{ wins}) = \Phi\!\left(\frac{\hat m_A}{\sigma_m}\right),
+\qquad
+P(A\text{ covers spread } s_A) = \Phi\!\left(\frac{\hat m_A + s_A}{\sigma_m}\right),
+\qquad
+P(\text{Over } L) = \Phi\!\left(\frac{\widehat{\text{Total}} - L}{\sigma_T}\right)
+\]
+where $\Phi(z)=\frac{1}{\sqrt{2\pi}}\int_{-\infty}^{z}e^{-t^2/2}\,dt$ and $s_A$ is A's handicap
+(for example $+4.5$ for an underdog getting 4.5 points).
+
+\textit{Reasoning.} $\sigma_m$ and $\sigma_T$ are the typical sizes of the model's errors on past games
+(the residual standard deviations were about 14--15 for the margin and 18 for the total).
+Smaller values made the model overconfident on later games: with $\sigma_m = 11$, games it rated
+at about 77\% were won only 63\% of the time.
+With $\sigma_m = 14$, predicted and actual win rates agree closely.
+
+\subsection{Fair odds}
+\[
+\text{Odds} = \frac{1}{P}
+\]
+These are decimal odds with no bookmaker margin. A bet only has value if the offered odds are higher than this.
+
+\section{How the model was tested}
+\begin{itemize}
+  \item \textbf{Walk-forward:} each game is predicted using only the games before it.
+  \item \textbf{Testable games:} both teams have at least 5 earlier games (247 games).
+  \item \textbf{Tuning and scoring:} settings were chosen on the first 123 testable games;
+        all results below are on the last 124, which the tuning never saw.
+  \item \textbf{Targets:} points scaled to 48 minutes, so overtime does not count as model error.
+\end{itemize}
+
+\section{Results (last 124 games)}
+
+\subsection{Possession formula}
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+ & $\tfrac12(\text{Pace}_A+\text{Pace}_B)$ & $\text{Pace}_A+\text{Pace}_B-\text{Pace}_{\text{lg}}$ \\
+\midrule
+Error per team (pts)        & 9.086 & 9.089 \\
+Error on total (pts)        & 15.05 & \textbf{14.98} \\
+Error on margin (pts)       & 9.71  & 9.70 \\
+Winner correct              & 62.1\% & 62.1\% \\
+Win log-loss (lower better) & 0.6538 & \textbf{0.6535} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The league-adjusted version is slightly better on totals and equal elsewhere.
+The differences are within noise, but the formula is better motivated, so it is kept.
+
+\subsection{Comparison with other models}
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Model & Error per team & Winner correct & Brier \\
+\midrule
+League average for every team & 9.35 & 49\% & -- \\
+Original formula, points only (no possessions) & 9.12 & 60\% & -- \\
+\textbf{This model} & \textbf{9.09} & \textbf{62\%} & \textbf{0.231} \\
+Opponent-adjusted ridge (v2, tuned) & 9.28 & 60\% & 0.243 \\
+Coin flip & -- & 50\% & 0.250 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The Brier score measures probability accuracy (lower is better).
+When the projected margin was 5 points or more, the predicted winner won 73\% of the time;
+below 5 points, 55\%.
+
+\section{What was tried and left out, and why}
+\begin{itemize}
+  \item \textbf{Opponent-adjusted ratings with last-season priors (v2):} the solution of
+  $\min \sum_g w_g\,(e_{ig} - \mu - O_i + D_j - h s_{ig} - \beta b_{ig})^2 + \lambda\sum_i[(O_i-O_i^0)^2+(D_i-D_i^0)^2]$.
+  Best settings were $T=60$, $\lambda=8$ and a prior weight of 0.25.
+  It scored 9.28 vs 9.09, and its probabilities were overconfident.
+  With about 20 games per team there is not enough data for 60+ parameters.
+  Worth re-testing at about 50 games per team (around February 2027).
+  \item \textbf{Back-to-back and rest days:} the measured effects are small (about $-0.5$ to $+0.7$ points)
+  and made holdout predictions slightly worse.
+  \item \textbf{NBA Cup indicator:} Cup games were about 2 points lower per team.
+  This helped totals slightly but not team scores; it can be applied as an optional $-2$ per team.
+  \item \textbf{Shrinking efficiencies toward the league average:} not chosen by tuning.
+  \item \textbf{First-quarter models:} a team's Q1 scoring does not carry over from game to game
+  (split-half correlation $-0.16$), so no Q1 model beat the league average.
+  Q1 is best taken as about $\widehat{\text{PTS}}/4$.
+\end{itemize}
+
+\section{Limitations}
+\begin{itemize}
+  \item The model sees only scores and box-score counts. It knows nothing about injuries, rest decisions or lineups,
+  which the betting market prices in.
+  \item It has not yet been tested against market lines. A difference from the line should be treated as a question,
+  not as a bet.
+  \item Single-game outcomes are noisy: expect about 9 points of error per team, about 15 on the total,
+  and about 14 on the margin.
+\end{itemize}
+
+\section{Worked example: Spurs at Mavericks (Cup quarterfinal)}
+Model output (simple-average possessions, as published on 4 December):
+\[
+\widehat{\text{PTS}}_{\text{Spurs}} = 113.9,\qquad
+\widehat{\text{PTS}}_{\text{Mavs}} = 109.5,\qquad
+\hat m_{\text{Spurs}} = +4.37
+\]
+\[
+P(\text{Spurs win}) = \Phi\!\left(\frac{4.37}{14}\right) = \Phi(0.312) \approx 0.623,
+\qquad
+\text{Odds}_{\text{Spurs}} \approx 1.61,
+\qquad
+\text{Odds}_{\text{Mavs}} \approx 2.65
+\]
+\[
+P(\text{Mavs } +8.5) = \Phi\!\left(\frac{-4.37 + 8.5}{14}\right) = \Phi(0.295) \approx 0.616,
+\qquad
+\text{Odds} \approx 1.62
+\]
+(Results computed with the new possession formula will differ slightly.)
+
+\end{document}
