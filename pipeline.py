@@ -198,7 +198,8 @@ def write_outputs(preds, stamp):
     csv_path = os.path.join(DATA, f"predictions_{stamp}.csv")
     cols = ["date", "time_et", "away", "home", "cup", "poss", "away_pts", "home_pts", "home_margin", "total",
             "p_home", "odds_home", "odds_away", "home_spread", "p_home_cover", "odds_home_cover", "odds_away_cover",
-            "total_line", "p_over", "odds_over", "odds_under", "games_away", "games_home"]
+            "total_line", "p_over", "odds_over", "odds_under", "games_away", "games_home",
+            "adj_away", "adj_home", "out_away", "out_home"]
     with open(csv_path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols); w.writeheader()
         for p in preds: w.writerow({k: p.get(k, "") for k in cols})
@@ -209,7 +210,8 @@ def write_outputs(preds, stamp):
         f"<td>{p['away_pts']:.1f}–{p['home_pts']:.1f}</td><td>{p['total']:.1f}</td>"
         f"<td>{p['p_home']:.1%}</td><td>{p['odds_home']:.2f}</td><td>{p['odds_away']:.2f}</td>"
         f"<td>{cell(p.get('home_spread'), '{:+.1f}')}</td><td>{cell(p.get('odds_home_cover'))}</td><td>{cell(p.get('odds_away_cover'))}</td>"
-        f"<td>{cell(p.get('total_line'), '{:.1f}')}</td><td>{cell(p.get('odds_over'))}</td><td>{cell(p.get('odds_under'))}</td></tr>"
+        f"<td>{cell(p.get('total_line'), '{:.1f}')}</td><td>{cell(p.get('odds_over'))}</td><td>{cell(p.get('odds_under'))}</td>"
+        f"<td class=miss>{esc(p['out_away']) or '–'} | {esc(p['out_home']) or '–'}<br><small>adj {p['adj_away']:+.1f} / {p['adj_home']:+.1f}</small></td></tr>"
         for p in preds)
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NBA projections {stamp}</title><style>
@@ -217,11 +219,11 @@ def write_outputs(preds, stamp):
 body{{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;padding:24px max(4vw,16px)}}
 h1{{font-size:28px;margin:0 0 4px}}p{{color:var(--mute);margin:0 0 16px;max-width:75ch}}
 .scroll{{overflow-x:auto}}table{{border-collapse:collapse;width:100%}}th,td{{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}}
-th{{font-size:13px;color:var(--mute)}}td:nth-child(-n+2),th:nth-child(-n+2){{text-align:left}}
+th{{font-size:13px;color:var(--mute)}}td:nth-child(-n+2),th:nth-child(-n+2),.miss{{text-align:left}}.miss{{white-space:normal;min-width:16ch;font-size:13px}}
 </style></head><body><h1>NBA projections</h1>
-<p>Made {stamp} from Basketball-Reference box scores. Model: expected possessions (Pace A + Pace B − league pace) × average of offensive and opponent's defensive efficiency, 30-day recency weighting, ±0.65 home. Fair odds = 1 / probability, with σ margin 14 and σ total 18. Spread and total odds appear only for games listed in lines.csv. Times are US Eastern. No injury information is used.</p>
+<p>Made {stamp} from Basketball-Reference box scores. Model: expected possessions (Pace A + Pace B − league pace) × average of offensive and opponent's defensive efficiency, 30-day recency weighting, ±0.65 home. Fair odds = 1 / probability, with σ margin 14 and σ total 18. Spread and total odds appear only for games listed in lines.csv. Times are US Eastern. Injuries, rest and trades: each team is adjusted for who is missing (Basketball-Reference injury list plus availability.csv) against who played in the games its ratings come from; adj = points per 100 possessions.</p>
 <div class="scroll"><table><thead><tr><th>Date</th><th>Game</th><th>Score</th><th>Total</th><th>P(home)</th><th>Home</th><th>Away</th>
-<th>Home spread</th><th>Home cover</th><th>Away cover</th><th>Line</th><th>Over</th><th>Under</th></tr></thead><tbody>{rows}</tbody></table></div></body></html>"""
+<th>Home spread</th><th>Home cover</th><th>Away cover</th><th>Line</th><th>Over</th><th>Under</th><th>Missing (away | home)</th></tr></thead><tbody>{rows}</tbody></table></div></body></html>"""
     html_path = os.path.join(DATA, f"predictions_{stamp}.html")
     open(html_path, "w", encoding="utf-8").write(page)
     return csv_path, html_path
@@ -259,20 +261,34 @@ def main():
     print(f"    {len(G)} played games saved to {os.path.relpath(path, HERE)}; latest {max(g['date'] for g in G)}")
     if args.backtest: backtest(G)
 
+    print("    Fetching box scores and injury list")
+    import players as pp
+    pp.build_player_games(today, args.refresh); PG = pp.load_player_games()
+    prior = pp.prior_bpm(refresh=args.refresh); inj = pp.injuries(args.max_age, args.refresh); manual = pp.manual_overrides()
+
     print("3/4 Projecting")
     lines = load_lines(); preds = []
     upcoming = [s for s in sched if not s["played"] and today <= s["date"] <= today + dt.timedelta(days=args.days)]
     cache = {}
     for s in upcoming:
-        if s["date"] not in cache: cache[s["date"]] = ratings(G, s["date"])
-        R, lg = cache[s["date"]]
+        if s["date"] not in cache: cache[s["date"]] = (*ratings(G, s["date"]), pp.player_table(PG, s["date"], prior))
+        R, lg, P = cache[s["date"]]
         if s["away"] not in R or s["home"] not in R: continue
         p = project(R, lg, s["away"], s["home"])
+        # availability: injuries, rest and roster changes against the players the ratings were built on
+        av_a, out_a = pp.expected_availability(P, s["away"], s["date"], inj, manual)
+        av_h, out_h = pp.expected_availability(P, s["home"], s["date"], inj, manual)
+        da = pp.delta(P, pp.presence(PG, G, s["date"], s["away"]), av_a)
+        dh = pp.delta(P, pp.presence(PG, G, s["date"], s["home"]), av_h)
+        sc = p["poss"] / 100
+        p["pa"] += sc * (da - dh) / 2; p["ph"] += sc * (dh - da) / 2
+        p["margin"] = p["ph"] - p["pa"]; p["total"] = p["pa"] + p["ph"]; p["p_home"] = Phi(p["margin"] / SIGMA_M)
         out = dict(date=s["date"].isoformat(), time_et=s["time"], away=s["away"], home=s["home"], cup=s["cup"],
                    poss=round(p["poss"], 1), away_pts=round(p["pa"], 1), home_pts=round(p["ph"], 1),
                    home_margin=round(p["margin"], 2), total=round(p["total"], 1), p_home=round(p["p_home"], 4),
                    odds_home=round(1 / p["p_home"], 2), odds_away=round(1 / (1 - p["p_home"]), 2),
-                   games_away=R[s["away"]]["games"], games_home=R[s["home"]]["games"])
+                   games_away=R[s["away"]]["games"], games_home=R[s["home"]]["games"],
+                   adj_away=round(da, 2), adj_home=round(dh, 2), out_away="; ".join(out_a), out_home="; ".join(out_h))
         sp, tl = lines.get((out["date"], s["away"], s["home"]), (None, None))
         if sp is not None:
             pc = Phi((p["margin"] + sp) / SIGMA_M)

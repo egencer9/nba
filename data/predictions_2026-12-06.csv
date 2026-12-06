@@ -1,0 +1,12 @@
+date,time_et,away,home,cup,poss,away_pts,home_pts,home_margin,total,p_home,odds_home,odds_away,home_spread,p_home_cover,odds_home_cover,odds_away_cover,total_line,p_over,odds_over,odds_under,games_away,games_home,adj_away,adj_home,out_away,out_home
+2026-12-06,3:30p,Suns,Rockets,False,99.0,108.7,115.1,6.36,223.8,0.6752,1.48,3.08,-9.5,0.4112,2.43,1.7,221.5,0.5517,1.81,2.23,21,22,0.22,0.5,,Fred VanVleet 60%; Isaiah Crawford 60%
+2026-12-06,5:00p,Bucks,Jazz,False,102.0,112.0,114.3,2.3,226.2,0.5651,1.77,2.3,-2.5,0.4942,2.02,1.98,229.5,0.4274,2.34,1.75,23,23,-0.26,0.04,,
+2026-12-06,6:00p,Magic,Cavaliers,False,99.4,110.8,112.0,1.22,222.8,0.5348,1.87,2.15,-2.5,0.4636,2.16,1.86,222.5,0.5064,1.97,2.03,20,22,0.43,0.47,,
+2026-12-06,6:00p,Wizards,Knicks,False,98.4,106.2,112.1,5.88,218.3,0.6628,1.51,2.97,-10.5,0.3707,2.7,1.59,218.5,0.4951,2.02,1.98,22,22,-0.18,-0.36,,Karl-Anthony Towns 60%
+2026-12-06,7:00p,Clippers,Timberwolves,False,101.7,107.7,115.5,7.81,223.2,0.7114,1.41,3.47,-7.5,0.5087,1.97,2.04,218.5,0.6035,1.66,2.52,21,23,-0.2,-1.03,Darius Garland 60%; Brandon Ingram 60%,Rudy Gobert 60%; LaMelo Ball 60%
+2026-12-06,7:00p,Lakers,Thunder,False,101.1,113.7,111.8,-1.83,225.5,0.4479,2.23,1.81,2.5,0.519,1.93,2.08,224.5,0.5224,1.91,2.09,22,22,-0.62,-1.69,Matisse Thybulle 0%,Ajay Mitchell 0%; Jaylin Williams 0%
+2026-12-06,9:00p,Kings,Nuggets,False,101.2,109.3,116.6,7.28,225.9,0.6984,1.43,3.32,-14.5,0.3029,3.3,1.43,228.5,0.4433,2.26,1.8,21,20,-0.82,-0.3,Zach LaVine 0%,
+2026-12-07,7:00p,Heat,Pacers,False,104.4,117.5,116.5,-1.07,234.0,0.4696,2.13,1.89,,,,,,,,,21,22,0.01,0.27,,Tyrese Haliburton 60%; Quenton Jackson 0%; T.J. McConnell 60%
+2026-12-07,7:30p,Hornets,Raptors,False,95.9,105.6,108.0,2.41,213.7,0.5684,1.76,2.32,,,,,,,,,20,21,1.11,-1.39,,Immanuel Quickley 60%; RJ Barrett 0%; Scottie Barnes 60%; Collin Murray-Boyles 60%; Trayce Jackson-Davis 0%
+2026-12-07,8:00p,Nets,Bulls,False,102.1,114.0,117.8,3.75,231.8,0.6055,1.65,2.53,,,,,,,,,21,21,-0.56,-0.29,Moritz Wagner 0%,Norman Powell 0%
+2026-12-07,8:00p,Warriors,Pelicans,False,102.0,112.5,113.2,0.63,225.7,0.518,1.93,2.07,,,,,,,,,21,23,-0.81,0.73,,

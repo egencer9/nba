@@ -8,7 +8,7 @@
 
 \title{NBA Full-Game Score Model and Fair Odds}
 \author{}
-\date{Data through 3 December 2026 (325 games)}
+\date{Data through 4 December 2026 (327 games); availability and market sections added 6 December}
 
 \begin{document}
 \maketitle
@@ -28,6 +28,8 @@ with an average error of 9.1 points per team and 15.0 points on the game total.
         Every team's win--loss record matches ESPN's standings.
   \item Box-score counts for both teams in every game (FGA, ORB, TOV, FTA):
         Basketball-Reference team game logs. They match the ESPN data exactly on teams, scores and dates.
+  \item Player minutes and per-game BPM: every Basketball-Reference box score (7{,}181 player-games).
+  Injuries: Basketball-Reference injury list. Closing lines: ESPN game pages.
   \item Every quantity below is computed only from games played \emph{before} the game being predicted.
 \end{itemize}
 
@@ -112,6 +114,32 @@ the average of how well it usually scores and how much its opponent usually allo
 The division by 200 combines that average (/2) with the per-100-possessions scale (/100).
 The home term is half of the measured home margin of about $+1.3$ points.
 
+
+\subsection{Availability: injuries, rest and roster changes}
+Team ratings come from recent games, so they already reflect whoever played in them.
+The adjustment is for the difference between those players and the players available tonight.
+For player $i$ (Basketball-Reference box scores, every game):
+\[
+\text{BPM}_i = \frac{\sum_g \text{MP}_{ig}\,\text{BPM}_{ig} + W_i\,\text{BPM}^{\text{last season}}_i}{\sum_g \text{MP}_{ig} + W_i},
+\qquad
+v_i = (\text{BPM}_i - R)\,\frac{\overline{\text{MP}}_i}{48},
+\]
+with replacement level $R=-2$, $W_i = 400$ minutes (scaled down for players with little last-season time;
+new players start at $R$), and $\overline{\text{MP}}_i$ the recency-weighted minutes per game.
+$v_i$ is the points per 100 possessions that the player adds over a replacement.
+\[
+\text{pres}_i = \frac{\sum_{g:\,i\text{ played}} w_g}{\sum_{g} w_g}\quad(\text{team's earlier games}),
+\qquad
+\Delta_X = K \sum_i v_i\,(\text{avail}_i - \text{pres}_i).
+\]
+$\text{avail}_i$ is 0 (out), 0.15 (doubtful), 0.5 (questionable), 0.6 (day to day), 0.9 (probable) or 1,
+from Basketball-Reference's injury list and the file \texttt{availability.csv} (late scratches and rest days).
+A traded player counts for the team he last played for, so trades are handled the same way.
+\[
+\widehat{\text{PTS}}_A \mathrel{+}= \frac{\widehat{\text{Poss}}}{100}\cdot\frac{\Delta_A-\Delta_H}{2},\qquad
+\widehat{\text{PTS}}_H \mathrel{+}= \frac{\widehat{\text{Poss}}}{100}\cdot\frac{\Delta_H-\Delta_A}{2},\qquad K = 0.5 .
+\]
+
 \subsection{Margin and total}
 \[
 \hat m_A = \widehat{\text{PTS}}_A - \widehat{\text{PTS}}_B,
@@ -194,6 +222,33 @@ The Brier score measures probability accuracy (lower is better).
 When the projected margin was 5 points or more, the predicted winner won 73\% of the time;
 below 5 points, 55\%.
 
+
+\section{Availability and the betting market (247 games)}
+\textbf{Availability.} Tested walk-forward using who actually played (an upper bound: a pre-game injury report knows less).
+\begin{center}\begin{tabular}{lccccc}\toprule
+$K$ & Team MAE & Margin MAE & Winner & Log-loss \\\midrule
+0 (no adjustment) & 9.09 & 9.70 & 62\% & 0.653 \\
+0.5 & 9.02 & 9.54 & 60\% & 0.646 \\
+1.0 & 8.98 & 9.50 & 61\% & 0.649 \\\bottomrule
+\end{tabular}\end{center}
+The first half of the season preferred $K=0.25$, the second half $0.75$--$1$; $K=0.5$ is used.
+The gain is small, because most absences last several games and the ratings already reflect them.
+
+\textbf{Market.} ESPN closing lines for every game (spread, total, moneyline), same 247 games, final scores:
+\begin{center}\begin{tabular}{lccc}\toprule
+ & Margin MAE & Total MAE & Win log-loss \\\midrule
+Closing line & \textbf{10.66} & \textbf{14.17} & \textbf{0.607} \\
+Model & 10.91 & 14.81 & 0.628 \\
+Model + availability & 10.86 & 14.81 & 0.625 \\\bottomrule
+\end{tabular}\end{center}
+\begin{itemize}
+  \item The market is better on every measure.
+  \item Best mix of market and model: weight $+0.20\pm0.21$ on the model for the margin and $-0.43\pm0.31$ for the total.
+        Neither is clearly different from zero, so the model adds no reliable information to the closing line.
+  \item Against the spread the model went 132--115 (53\%); with a disagreement of 3 or more points, 67--49 (58\%, $p\approx0.07$).
+        On totals it went 103--144 (42\%). Neither is a proven edge.
+\end{itemize}
+
 \section{What was tried and left out, and why}
 \begin{itemize}
   \item \textbf{Opponent-adjusted ratings with last-season priors (v2):} the solution of
@@ -214,9 +269,10 @@ below 5 points, 55\%.
 
 \section{Limitations}
 \begin{itemize}
-  \item The model sees only scores and box-score counts. It knows nothing about injuries, rest decisions or lineups,
-  which the betting market prices in.
-  \item It has not yet been tested against market lines. A difference from the line should be treated as a question,
+  \item Injury news reaches the model through Basketball-Reference's list, which can lag by hours.
+  Late scratches and rest days must be entered in \texttt{availability.csv}.
+  \item Player value comes from box-score BPM, which misses much of defence.
+  \item Against closing lines the model has no proven edge. A difference from the line should be treated as a question,
   not as a bet.
   \item Single-game outcomes are noisy: expect about 9 points of error per team, about 15 on the total,
   and about 14 on the margin.

@@ -256,3 +256,43 @@ Script: `tune_v2.py`. Grid: T ∈ {20, 30, 45, 60, 90}, λ ∈ {3, 5, 8, 12, 20}
 - **σ_m:** the tune half prefers 11, but that overfits. On the holdout, v2 at σ_m = 11 said 77% and won 63%. Holdout log-loss keeps improving up to σ_m ≈ 15–17 for v2, and is best at 14 for round 5. **Use σ_m ≈ 14–15**, which matches the residual SD of 15.3. Early-season games were more predictable than later ones, which misled the tuning.
 - **σ_T = 18** fits both halves (residual SD 17.8).
 - Final fit on all games: μ = 111.1, h = +0.64 per side (about 1.3 total), β = −0.40 (small back-to-back penalty).
+
+---
+
+# Round 8: injuries, rest and roster changes; comparison with the betting market (2026-12-06)
+
+Scripts: `players.py` (box scores, player values, injury list), `evaluate.py` (walk-forward test), `pipeline.py` (now applies the adjustment).
+Data: all 325 Basketball-Reference box scores (7,181 player-games, minutes and per-game BPM); last season's BPM as a prior; ESPN closing spread, total and moneyline for every game (`data/market_lines.csv`).
+
+## Availability adjustment
+Each player's value is v = (BPM − (−2)) × MPG / 48, with BPM shrunk toward last season (400-minute prior). A team's ratings already reflect who played in its recent games, so the adjustment is Δ = K · Σ v × (available tonight − recency-weighted share of recent games played). This one formula covers injuries, rest days and trades (a traded player counts for his new team). Who is available comes from the Basketball-Reference injury list plus `availability.csv`.
+
+Walk-forward test on 247 games, using who actually played (an upper bound):
+
+| K | Holdout team MAE | Margin MAE | Winner | Log-loss |
+|---|---|---|---|---|
+| 0 | 9.09 | 9.70 | 62% | 0.653 |
+| 0.5 | 9.02 | 9.54 | 60% | 0.646 |
+| 1.0 | 8.98 | 9.50 | 61% | 0.649 |
+
+- The tune half preferred K = 0.25 and the holdout K = 0.75–1, so **K = 0.5** is used.
+- The gain is small (about 0.2 margin MAE), because long absences are already in the ratings. It matters most for players who are newly out.
+
+## Against the closing line (same 247 games, raw final scores)
+
+| | Margin MAE | Total MAE | Win log-loss |
+|---|---|---|---|
+| **Closing line** | **10.66** | **14.17** | **0.607** |
+| Model | 10.91 | 14.81 | 0.628 |
+| Model + availability | 10.86 | 14.81 | 0.625 |
+
+- Best blend weight on the model: margin +0.20 ± 0.21; total −0.43 ± 0.31. **The model adds nothing reliable to the closing line.**
+- Correlation between the model's disagreement with the line and the actual result vs the line: margin +0.05, total −0.09.
+- Against the spread: 132–115 (53.4%). With a disagreement of 3+ points: 67–49 (57.8%, p ≈ 0.07). That's not proven; it needs a few hundred more games.
+- Totals: 103–144 (41.7%). Removing the model's +0.3 bias gives 45%. Don't use model totals against the market.
+- Market favourites won 67% of games; the model's picks won 62%.
+
+## Conclusion
+- The market is clearly better than the model. Treat the model as a cross-check, not a source of bets.
+- Re-run `python3 evaluate.py` every few weeks. The spread record at 3+ points is the number to watch.
+- Closing lines for new games: ESPN game pages show them after the game. Collecting them needs Chrome, because ESPN blocks shell requests and betting sites don't load on this network.
