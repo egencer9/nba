@@ -6,7 +6,7 @@
 \setlength{\parskip}{0.5em}
 \setlength{\parindent}{0pt}
 
-\title{NBA Score Model: Before vs.\ After the Injury Adjustment}
+\title{NBA Score Model: Before vs.\ After the Injury Adjustment\\[0.3em]\large Revised after external review}
 \author{}
 \date{6 December 2026 \quad (games 20 October -- 4 December 2026, 249 test games)}
 
@@ -14,205 +14,182 @@
 \maketitle
 
 \section*{Summary}
-The version with the injury adjustment (v2) is slightly better than the version without it (v1)
-on margin error (9.39 vs.\ 9.54 points), Brier score (0.2246 vs.\ 0.2274) and log-loss (0.639 vs.\ 0.645)
-on the second half of the season.
-Over the whole season the betting market beats both versions.
-On the second half alone, v2 edged out the market on margin and win probability.
-That difference is within noise.
-
-\textbf{Recommendation:} use v2. Don't bet on it yet; keep tracking it against the closing line.
+\begin{itemize}
+  \item \textbf{v2 is not proven better than v1.} With $K$ chosen honestly (walk-forward) and pre-game information,
+        v2's margin error is the same as v1's over the season ($+0.01$ points, 95\% interval $[-0.19, +0.22]$).
+        On the second half it is $0.18$ points better, with an interval that includes zero.
+  \item \textbf{The earlier report was optimistic.} $K=0.5$ had been picked after looking at the holdout,
+        and the test used who actually played.
+  \item \textbf{The market is better over the season.} On the second half the model is level with or slightly ahead of it.
+        No betting record is significant once the post-hoc choices are counted.
+  \item \textbf{Totals:} the model lags changes in the league's scoring level.
+        In the second half it was 3.4 points too high on average.
+\end{itemize}
+\textbf{Decision:} keep v2 in the pipeline ($K=0.5$, now set by the walk-forward rule on pre-game information).
+It costs nothing on average and protects against a star's late absence.
+Don't bet on it. Track it until 300--400 more games are in.
 
 \section{The two versions}
 \begin{center}
 \begin{tabular}{lll}
 \toprule
-Version & Git tag (commit) & What it does \\
+Version & Git tag & What it does \\
 \midrule
-v1 & \texttt{v1-no-injuries} (a13a5ce) & Possessions $\times$ efficiency, 30-day recency weighting, $\pm0.65$ home \\
-v2 & \texttt{v2-injuries} (4b8a8f6) & v1 plus an adjustment for injured, resting and traded players \\
+v1 & \texttt{v1-no-injuries} & Possessions $\times$ efficiency, 30-day recency weighting, $\pm0.65$ home \\
+v2 & \texttt{v2-injuries} & v1 plus an adjustment for injured, resting and traded players \\
 \bottomrule
 \end{tabular}
 \end{center}
-Repository: \url{https://github.com/egencer9/nba}.
-Setting $K=0$ in \texttt{players.py} reproduces v1 inside v2.
+Repository: \url{https://github.com/egencer9/nba}. Analysis script: \texttt{review.py}.
+\[
+\widehat{\text{PTS}}_A = \widehat{\text{Poss}}\cdot\frac{\text{Off}_A + \text{Def}_B}{200} \pm 0.65,\qquad
+P(\text{home win}) = \Phi\!\left(\frac{\hat m}{14}\right).
+\]
+\[
+v_i = (\text{BPM}_i + 2)\,\frac{\overline{\text{MP}}_i}{48},\qquad
+\Delta_X = K\sum_i v_i\,(\text{avail}_i - \text{pres}_i),\qquad
+\widehat{\text{PTS}}_A \mathrel{+}= \frac{\widehat{\text{Poss}}}{100}\cdot\frac{\Delta_A-\Delta_H}{2}.
+\]
+$\text{pres}_i$ is the recency-weighted share of the team's recent games player $i$ played.
+The adjustment moves the margin only: it adds the same amount to one team and takes it from the other,
+so v1 and v2 always have the same total. That is a design choice, not a finding.
 
-\subsection*{Shared core (v1)}
-\[
-\widehat{\text{Poss}} = \text{Pace}_A + \text{Pace}_B - \text{Pace}_{\text{lg}},\qquad
-\widehat{\text{PTS}}_A = \widehat{\text{Poss}}\cdot\frac{\text{Off}_A + \text{Def}_B}{200} \pm 0.65,
-\]
-\[
-P(\text{home win}) = \Phi\!\left(\frac{\hat m}{14}\right),\qquad \text{Odds} = \frac{1}{P}.
-\]
-
-\subsection*{The injury adjustment (v2)}
-Team ratings come from recent games, so they already reflect whoever played in them.
-v2 adjusts only for the difference between those players and the players available tonight.
-\[
-v_i = (\text{BPM}_i - R)\,\frac{\overline{\text{MP}}_i}{48},\qquad R = -2,
-\]
-\[
-\Delta_X = K\sum_i v_i\,\bigl(\text{avail}_i - \text{pres}_i\bigr),\qquad K = 0.5,
-\]
-\[
-\widehat{\text{PTS}}_A \mathrel{+}= \frac{\widehat{\text{Poss}}}{100}\cdot\frac{\Delta_A-\Delta_H}{2},\qquad
-\widehat{\text{PTS}}_H \mathrel{+}= \frac{\widehat{\text{Poss}}}{100}\cdot\frac{\Delta_H-\Delta_A}{2}.
-\]
+\section{Method}
 \begin{itemize}
-  \item $\text{BPM}_i$: box plus-minus from every Basketball-Reference box score (7{,}181 player-games),
-        shrunk toward last season's value with a 400-minute prior.
-  \item $\text{pres}_i$: recency-weighted share of the team's recent games that player $i$ played.
-  \item $\text{avail}_i$: 0 (out), 0.15 (doubtful), 0.5 (questionable), 0.6 (day to day), 0.9 (probable) or 1.
-        It comes from the Basketball-Reference injury list plus \texttt{availability.csv} (late scratches, rest days).
-  \item A traded player counts for the team he last played for.
+  \item \textbf{Walk-forward:} each game uses only games on earlier dates. 249 games where both teams had 5+ earlier games.
+        First half: 124 games to 16 November; holdout: 125 games from 16 November.
+  \item \textbf{All errors use raw final scores (overtime included).}
+        The earlier report mixed per-48-minute and raw figures, which is why its holdout total MAE showed as both 15.19 and 15.39.
+  \item \textbf{$K$ by nested walk-forward:} for each game, the $K \in \{0, 0.25, \dots, 1.5\}$ with the lowest margin MAE
+        on all earlier games ($K=0$ for the first 40).
+  \item \textbf{Information sets for avail$_i$:}
+        \emph{perfect} = who actually played (upper bound, more than the market knew);
+        \emph{pre-game} = who played in the team's previous game (yesterday's information, no injury report).
+        The real pre-game state, with the injury report, lies between the two.
+        The two sets agree only loosely: the correlation of their $\Delta_H-\Delta_A$ is 0.27.
+  \item \textbf{Market probability:} moneyline implied probabilities scaled to sum to 1 (proportional vig removal).
+  \item \textbf{Uncertainty:} paired bootstrap, 4{,}000 resamples, 95\% intervals.
+  \item \textbf{Betting $z$:} against the $-110$ break-even of 52.4\%.
 \end{itemize}
 
-\section{How the versions were tested}
-\begin{itemize}
-  \item \textbf{Walk-forward:} each game is predicted using only games played before it.
-  \item \textbf{Games:} the 249 games in which both teams had at least 5 earlier games.
-  \item \textbf{Split:} the first 124 games (to 15 November) were used to choose $K$;
-        the last 125 games (16 November -- 4 December) are the holdout.
-  \item \textbf{Availability in the test:} who actually played. This is an upper bound;
-        a pre-game injury report knows less, so the real gain will be a little smaller.
-  \item \textbf{Market:} ESPN closing spread, total and moneyline for every game.
-        Market win probability = the moneyline's implied probability with the bookmaker margin removed.
-  \item \textbf{Brier score:} $\frac{1}{n}\sum_g (p_g - y_g)^2$, where $p_g$ is the predicted home-win probability
-        and $y_g \in \{0,1\}$ the result. Lower is better; always saying 50\% scores 0.25.
-\end{itemize}
-
-\section{Results: v1 vs.\ v2 (holdout, 125 games)}
+\section{Choosing $K$}
 \begin{center}
-\begin{tabular}{lccc}
+\begin{tabular}{lcc}
 \toprule
-Measure & v1 & v2 & Better \\
+Information & Mean $K$ chosen on holdout games & $K$ chosen at the latest game \\
 \midrule
-Margin error (MAE, points per 48 min) & 9.54 & \textbf{9.39} & v2 \\
-Team points error (MAE) & 9.13 & \textbf{9.07} & v2 \\
-Total points error (MAE) & 15.19 & 15.19 & tie \\
-Winner picked & \textbf{63\%} & 62\% & v1 \\
-Win-probability log-loss & 0.645 & \textbf{0.639} & v2 \\
-Brier score & 0.2274 & \textbf{0.2246} & v2 \\
+Perfect & 0.21 (range 0--0.75) & 0.75 \\
+Pre-game & 0.44 (range 0.25--0.5) & 0.5 \\
 \bottomrule
 \end{tabular}
 \end{center}
+The earlier $K=0.5$ was chosen after seeing the holdout. With pre-game information the walk-forward rule
+lands on 0.5 too, and that is what the live pipeline uses (its inputs are pre-game).
 
-How the result depends on $K$ (holdout):
+\section{v1 vs.\ v2: paired bootstrap}
+Difference v2 $-$ v1; negative means v2 is better.
 \begin{center}
-\begin{tabular}{ccccc}
+\begin{tabular}{llccc}
 \toprule
-$K$ & Margin MAE & Team MAE & Log-loss & Brier \\
+Games & v2 variant & $\Delta$ margin MAE & $\Delta$ Brier & $\Delta$ log-loss \\
 \midrule
-0 (v1) & 9.54 & 9.13 & 0.645 & 0.2274 \\
-0.25 & 9.45 & 9.09 & 0.641 & 0.2255 \\
-0.5 (v2) & 9.39 & 9.07 & \textbf{0.639} & \textbf{0.2246} \\
-0.75 & \textbf{9.35} & 9.05 & 0.640 & 0.2248 \\
-1.0 & 9.36 & \textbf{9.04} & 0.642 & 0.2260 \\
-1.5 & 9.45 & 9.08 & 0.655 & 0.2308 \\
+Holdout & $K{=}0.5$, perfect (earlier report) & $-0.15\ [-0.46, +0.15]$ & $-0.0028\ [-0.011, +0.005]$ & $-0.006\ [-0.023, +0.011]$ \\
+Holdout & nested $K$, perfect & $-0.08\ [-0.24, +0.08]$ & $-0.0019\ [-0.006, +0.002]$ & $-0.004\ [-0.013, +0.005]$ \\
+Holdout & nested $K$, pre-game & $-0.18\ [-0.44, +0.09]$ & $-0.0034\ [-0.010, +0.003]$ & $-0.006\ [-0.020, +0.009]$ \\
+All & nested $K$, perfect & $+0.02\ [-0.10, +0.18]$ & $+0.0011\ [-0.002, +0.005]$ & \\
+All & nested $K$, pre-game & $+0.01\ [-0.19, +0.22]$ & $-0.0012\ [-0.006, +0.004]$ & \\
 \bottomrule
 \end{tabular}
 \end{center}
-The first half preferred $K=0.25$; the holdout is best between $0.5$ and $1$.
-$K=0.5$ gives the best Brier score and log-loss.
+v1's holdout margin MAE is 9.54. Every interval includes zero.
+
+\textbf{Games where the adjustment is large} ($|\Delta_H-\Delta_A| \ge$ threshold at $K=1$, points per 100 possessions; v2 at $K=0.5$):
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+Information, threshold & Games & v1 MAE & v2 MAE & $\Delta$ MAE & $\Delta$ Brier & Winners v1 / v2 \\
+\midrule
+Perfect, $\ge 3$ & 72 & 12.37 & 12.10 & $-0.28\ [-0.92, +0.40]$ & $-0.004\ [-0.021, +0.014]$ & 41 / 43 \\
+Perfect, $\ge 5$ & 28 & 13.14 & 13.72 & $+0.58\ [-0.88, +1.96]$ & $+0.011\ [-0.028, +0.049]$ & 19 / 16 \\
+Pre-game, $\ge 3$ & 55 & 10.74 & 10.83 & $+0.09\ [-0.67, +0.85]$ & $-0.005\ [-0.025, +0.014]$ & 32 / 33 \\
+Pre-game, $\ge 5$ & 22 & 9.51 & 9.73 & $+0.22\ [-1.38, +1.91]$ & $-0.008\ [-0.048, +0.033]$ & 14 / 18 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Even where the adjustment matters most, the evidence goes both ways. The player values (BPM) are probably too crude
+to price an absence reliably: they ignore who takes the missing minutes and how team-mates' roles change.
 
 \section{Against the betting market}
-Raw final scores (overtime included).
-
-\subsection*{Accuracy by half of the season}
 \begin{center}
-\begin{tabular}{lcccccc}
+\begin{tabular}{llcccc}
 \toprule
- & \multicolumn{3}{c}{Whole season (249)} & \multicolumn{3}{c}{Holdout (125, from 16 Nov)} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}
- & Margin MAE & Total MAE & Brier & Margin MAE & Total MAE & Brier \\
+Games & & Margin MAE & Brier & ATS & $z$ \\
 \midrule
-Closing line & \textbf{10.62} & \textbf{14.25} & \textbf{0.2100} & 9.74 & \textbf{14.64} & 0.2365 \\
-v1 & 10.86 & 14.89 & 0.2183 & 9.54 & 15.39 & 0.2274 \\
-v2 & 10.81 & 14.89 & 0.2169 & \textbf{9.39} & 15.39 & \textbf{0.2246} \\
+First half (124) & Closing line & \textbf{11.51} & \textbf{0.1833} & & \\
+ & v1 & 12.19 & 0.2092 & 61--63 (49.2\%) & $-0.7$ \\
+ & v2 (nested, pre-game) & 12.38 & 0.2103 & 61--63 (49.2\%) & $-0.7$ \\
+\midrule
+Holdout (125) & Closing line & 9.74 & 0.2365 & & \\
+ & v1 & 9.54 & 0.2274 & 72--53 (57.6\%) & $+1.2$ \\
+ & v2 (nested, pre-game) & \textbf{9.37} & \textbf{0.2240} & 76--49 (60.8\%) & $+1.9$ \\
+\midrule
+All (249) & Closing line & \textbf{10.62} & \textbf{0.2100} & & \\
+ & v1 & 10.86 & 0.2183 & 133--116 (53.4\%) & $+0.3$ \\
+ & v2 (nested, pre-game) & 10.87 & 0.2172 & 137--112 (55.0\%) & $+0.8$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-
-\begin{center}
-\begin{tabular}{lcccccc}
-\toprule
- & \multicolumn{3}{c}{First half (124, to 15 Nov)} & \multicolumn{3}{c}{Holdout (125)} \\
-\cmidrule(lr){2-4}\cmidrule(lr){5-7}
- & Brier & Log-loss & Winner & Brier & Log-loss & Winner \\
-\midrule
-Closing line & \textbf{0.1833} & \textbf{0.546} & \textbf{73\%} & 0.2365 & 0.666 & 58\% \\
-v1 & 0.2092 & 0.608 & 68\% & 0.2274 & 0.645 & \textbf{63\%} \\
-v2 & 0.2091 & 0.609 & 70\% & \textbf{0.2246} & \textbf{0.639} & 62\% \\
-\bottomrule
-\end{tabular}
-\end{center}
-
 \begin{itemize}
-  \item \textbf{First half:} the market was far better. The model had only 5--12 games per team to learn from.
-  \item \textbf{Holdout:} v2 beat the closing line on margin (9.39 vs.\ 9.74) and Brier score (0.2246 vs.\ 0.2365).
-        The market still won on totals.
-  \item \textbf{How certain:} bootstrap 95\% intervals for market minus v2 on the holdout are
-        $[-0.25,\ 0.93]$ points for margin MAE and $[-0.004,\ 0.028]$ for the Brier score.
-        Both include zero, so this is not yet a proven edge.
-        The market's holdout was also unusually poor: favourites won only 58\% of games, against 73\% earlier.
+  \item First half: the market is significantly better (Brier gap $+0.027$, interval $[+0.008, +0.047]$).
+  \item Holdout: v2 vs.\ market margin MAE $-0.37\ [-1.09, +0.36]$, Brier $-0.0125\ [-0.032, +0.007]$. Not significant.
+  \item The whole advantage sits in the second half, when favourites won only 58\% of games (73\% before).
+        A model that leans less on favourites gains in such a stretch, so this may be luck.
+  \item The ATS records are not significant over the season. The best-looking splits (holdout with 3+ points of disagreement:
+        $z \approx 2.4$; a minutes-based variant over the season: 146--103, $z = 2.0$) come from thresholds, halves and
+        variants chosen after the fact. With that many looks, $z \approx 2$ is expected by chance.
+  \item The only defensible rule now is the blend $\hat m = \text{market} + w(\text{model} - \text{market})$ with
+        $w = 0.20 \pm 0.21$, in other words the market.
 \end{itemize}
 
-\subsection*{Betting record when the model disagrees with the line}
-Pushes skipped; break-even at $-110$ is 52.4\%.
+\section{Totals}
 \begin{center}
-\begin{tabular}{lcc}
+\begin{tabular}{lcccc}
 \toprule
-Whole season & v1 & v2 \\
+ & Model $-$ line & Actual $-$ line & Model $-$ actual & Over/under record \\
 \midrule
-Spread, all games & 133--116 (53.4\%) & 134--115 (53.8\%) \\
-Spread, disagreement $\ge 3$ points & 73--50 (59.3\%) & 69--49 (58.5\%) \\
-Spread, disagreement $\ge 5$ points & 38--26 (59.4\%) & 34--25 (57.6\%) \\
-Totals, all games & 103--146 (41.4\%) & 103--146 (41.4\%) \\
-\midrule
-Spread, holdout only (v2) & & 74--51 (59.2\%) \\
+First half & $-0.21$ & $+0.93$ & $-1.14$ & 58--66 \\
+Holdout & $+0.81$ & $-2.56$ & $+3.37$ & 45--80 \\
+All & $+0.30$ & $-0.82$ & $+1.12$ & 103--146 \\
 \bottomrule
 \end{tabular}
 \end{center}
-
-\subsection*{Best mix of market and model (whole season)}
-$\hat m = \text{market} + w\,(\text{model} - \text{market})$:
-\begin{center}
-\begin{tabular}{lcc}
-\toprule
- & $w$ for margin & $w$ for total \\
-\midrule
-v1 & $+0.16 \pm 0.20$ & $-0.44 \pm 0.31$ \\
-v2 & $+0.20 \pm 0.21$ & $-0.44 \pm 0.31$ \\
-\bottomrule
-\end{tabular}
-\end{center}
-Neither weight is clearly different from zero.
-
-\section{Interpretation}
 \begin{itemize}
-  \item \textbf{v2 is better than v1, by a small margin.} It wins on margin error, team error, log-loss and
-        Brier score. v1 picked one more winner in 125 games.
-  \item \textbf{Why the gain is small.} Long absences are already in the team ratings,
-        so the adjustment matters mainly for players who are newly out or resting.
-        Those games are rare, but in them v1 can be badly wrong.
-  \item \textbf{The model is improving relative to the market as the season goes on.}
-        Early on, with few games per team, the market was far ahead.
-        From mid-November v2 matched or beat the closing line on sides and probabilities.
-        That is a hopeful sign, but 125 games cannot separate skill from luck,
-        and the market had an unusually bad stretch.
-  \item \textbf{Totals:} the market is better throughout. Model totals have no value against the line.
+  \item The 103--146 record is mostly a level problem, not a skill signal in reverse.
+        Early in the season the model was too low; from mid-November scoring fell and the model stayed 3.4 points too high.
+        Its 30-day recency weighting follows the league's scoring level with a lag; the market adjusts within days.
+  \item Correlation between the model's disagreement with the line and the result against the line: $-0.05$ (first half),
+        $-0.10$ (holdout). There is no information in model totals either way.
+  \item Fix to try: estimate the league scoring level with a shorter half-life (or from the market's recent totals)
+        and keep team differences on the 30-day window.
 \end{itemize}
 
-\section{Recommendation}
+\section{Other checks}
+\begin{itemize}
+  \item \textbf{$\sigma$ for the win probability.} Fitted walk-forward, the model's margin residual SD is 14.8--14.9;
+        using it instead of 14 changes the holdout Brier by $+0.0001$ to $+0.0005$ (no gain).
+        The 12--13 rule of thumb applies to residuals around the market line (13.4 here), not to this model's.
+  \item \textbf{Minutes-based presence.} Using recency-weighted minutes per team game and each player's last-three-game minutes
+        (pre-game information) was the best variant: holdout $\Delta$ margin MAE $-0.31\ [-0.69, +0.10]$, Brier $-0.0074\ [-0.019, +0.004]$;
+        season $-0.06\ [-0.33, +0.19]$. It's promising but not proven. It's worth adopting if it holds on new games.
+\end{itemize}
+
+\section{Decisions and next steps}
 \begin{enumerate}
-  \item Use v2 (\texttt{main}, $K = 0.5$) for projections.
-  \item Enter late scratches and rest days in \texttt{availability.csv} close to tip-off;
-        the injury list can lag by hours.
-  \item Don't bet on the model yet, and never on totals.
-  \item Re-run \texttt{python3 evaluate.py} every few weeks. Watch two numbers on new games:
-        the spread record at 3+ points of disagreement, and the Brier score against the market's.
-        If v2 stays ahead over a few hundred more games, the edge is worth taking seriously.
+  \item Keep v2 live with $K=0.5$ (walk-forward choice on pre-game information). Say plainly that its benefit is unproven.
+  \item No bets. The decision rule for sides is the market blend with $w \approx 0.2$; for totals, use the market.
+  \item Record ESPN's pre-game injury status for each new game, so the real pre-game version can be tested, not just a proxy.
+  \item Track the minutes-based variant and the totals level fix on new games only, with $K$ nested.
+  \item Re-run \texttt{review.py} after 300--400 more games. Decide from paired intervals, not from the best split.
 \end{enumerate}
 
 \end{document}

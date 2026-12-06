@@ -232,6 +232,7 @@ $K$ & Team MAE & Margin MAE & Winner & Log-loss \\\midrule
 1.0 & 8.98 & 9.50 & 61\% & 0.649 \\\bottomrule
 \end{tabular}\end{center}
 The first half of the season preferred $K=0.25$, the second half $0.75$--$1$; $K=0.5$ is used.
+\textbf{Revised (round 9):} with $K$ chosen walk-forward and pre-game information, v2 is not proven better than v1 (season margin MAE $+0.01$, interval $[-0.19,+0.22]$). See \texttt{report\_v1\_vs\_v2.tex}.
 The gain is small, because most absences last several games and the ratings already reflect them.
 
 \textbf{Market.} ESPN closing lines for every game (spread, total, moneyline), same 247 games, final scores:

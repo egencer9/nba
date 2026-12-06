@@ -308,3 +308,20 @@ Walk-forward test on 247 games, using who actually played (an upper bound):
 - The market dominated the first half (Brier 0.183 vs 0.209; favourites won 73%). From 16 Nov, v2 beat the line on margin and probability, but the 95% bootstrap intervals include zero (margin [−0.25, 0.93], Brier [−0.004, 0.028]). Favourites won only 58% in that stretch.
 - v2 against the spread on the holdout: 74–51 (59.2%).
 - Report: `report_v1_vs_v2.tex`.
+
+---
+
+# Round 9: answers to the external review (2026-12-06)
+
+Script: `review.py`. All errors use raw final scores. The earlier 15.19 vs 15.39 total MAE came from mixing per-48-minute and raw scores. Report rewritten: `report_v1_vs_v2.tex`.
+
+1. **K selection was optimistic.** K = 0.5 was chosen after looking at the holdout. A nested walk-forward K (lowest margin MAE on earlier games) gives a mean K of 0.21 with perfect information and 0.44 with pre-game information; the latest choice is 0.5. The live pipeline keeps 0.5 on that basis.
+2. **v1 vs v2, paired bootstrap:** every interval includes zero. Season, nested K, pre-game: Δ margin MAE +0.01 [−0.19, +0.22], Δ Brier −0.0012 [−0.006, +0.004]. In games with a large adjustment (|Δ| ≥ 3 or 5) the results go both ways. **v2 is not proven better than v1.**
+3. **Pre-game information** (who played in the team's previous game) did no worse than perfect information. Its correlation with perfect information is only 0.27, so it's a rough proxy. Pre-game injury status should be recorded from now on.
+4. **Betting records:** none is significant over the season (v2 ATS 137–112, z = 0.8). The first half was 61–63. The best-looking splits (z ≈ 2–2.7) are post-hoc. The market is significantly better in the first half (Brier +0.027 [+0.008, +0.047]). In the holdout the model is ahead, but not significantly, and favourites won only 58% in that stretch.
+5. **Totals:** v1 = v2 by design, since the adjustment changes the margin only. 103–146 is a level lag: the model was 1.1 points too low in the first half and 3.4 too high in the holdout, as scoring fell. Its disagreement with the line has no information (corr −0.05 / −0.10). Fix to try: a faster league-level estimate.
+6. **σ:** fitted walk-forward at 14.8–14.9, which doesn't improve Brier. The 12–13 figure applies around the market line (13.4 here).
+7. **Minutes-based presence** was the best variant (holdout Δ MAE −0.31 [−0.69, +0.10]). It's promising and worth tracking on new games.
+8. Vig removal: proportional.
+
+**Decision:** keep v2 (K = 0.5), with its benefit unproven. No bets: sides follow the market blend (w ≈ 0.2), totals follow the market. Re-test after 300–400 more games.

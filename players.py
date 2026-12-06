@@ -21,7 +21,7 @@ import pipeline as pl
 
 REPL = -2.0           # replacement-level BPM
 PRIOR_MIN = 400.0     # minutes of weight on last season's BPM (or REPL for players without one)
-K = 0.5               # scale on the availability adjustment (evaluate.py: tune half best 0.25, holdout best 0.75-1.0)
+K = 0.5               # walk-forward choice on pre-game information (review.py, round 9); benefit over K = 0 unproven
 STATUS_AVAIL = {"out": 0.0, "doubtful": 0.15, "questionable": 0.5, "day to day": 0.6, "probable": 0.9, "available": 1.0}
 BOX = os.path.join(pl.CACHE, "box")
 

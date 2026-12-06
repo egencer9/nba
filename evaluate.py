@@ -45,10 +45,35 @@ def ml_prob(a, h):
     pa, ph = imp(a), imp(h); return ph / (pa + ph)
 
 
+def _team_games(G, team, d):
+    return [(g["date"], g["away"], g["home"]) for g in G if g["date"] < d and team in (g["away"], g["home"])]
+
+
+def _minutes_delta(P, PGk, G, team, d, avail, recent):
+    """Minutes-based variant: sum (BPM-R)/48 * (expected minutes tonight - recency-weighted minutes per team game)."""
+    tg = _team_games(G, team, d)
+    W = {k: 0.5 ** ((d - k[0]).days / pl.HALF_LIFE) for k in tg}; tot = sum(W.values()) or 1.0
+    wmin = {}
+    for k, w in W.items():
+        for pid, mp in PGk.get(k + (team,), {}).items(): wmin[pid] = wmin.get(pid, 0.0) + w * mp / tot
+    out = 0.0
+    for pid in set(wmin) | set(avail):
+        if pid not in P: continue
+        exp = avail.get(pid, 0.0) * recent.get(pid, P[pid]["mpg"])
+        out += (P[pid]["bpm"] - pp.REPL) / 48 * (exp - wmin.get(pid, 0.0))
+    return out
+
+
 def records():
+    """One row per testable game. Availability deltas (at K = 1) in three versions:
+       da/dh         perfect information: avail = who actually played (upper bound)
+       da_pre/dh_pre pre-game proxy: avail = who played in the team's previous game (yesterday's information)
+       da_min/dh_min minutes-based presence and expected minutes, pre-game proxy"""
     G = load_games(); PG = pp.load_player_games(); prior = pp.prior_bpm()
-    played = {}
-    for r in PG: played.setdefault((r["date"], r["away"], r["home"], r["team"]), set()).add(r["pid"])
+    played, PGk = {}, {}
+    for r in PG:
+        k = (r["date"], r["away"], r["home"], r["team"])
+        played.setdefault(k, set()).add(r["pid"]); PGk.setdefault(k, {})[r["pid"]] = r["mp"]
     cnt, out, cache = {}, [], {}
     for g in G:
         if min(cnt.get(g["away"], 0), cnt.get(g["home"], 0)) >= MIN_GAMES:
@@ -56,22 +81,35 @@ def records():
             if d not in cache: cache[d] = (*pl.ratings(G, d), pp.player_table(PG, d, prior))
             R, lg, P = cache[d]
             p = pl.project(R, lg, g["away"], g["home"])
-            k = pp.K; pp.K = 1.0
-            da = pp.delta(P, pp.presence(PG, G, d, g["away"]), {x: 1.0 for x in played.get((d, g["away"], g["home"], g["away"]), ())})
-            dh = pp.delta(P, pp.presence(PG, G, d, g["home"]), {x: 1.0 for x in played.get((d, g["away"], g["home"], g["home"]), ())})
+            k = pp.K; pp.K = 1.0; D = {}
+            for side, t in (("a", g["away"]), ("h", g["home"])):
+                pres = pp.presence(PG, G, d, t)
+                actual = {x: 1.0 for x in played.get((d, g["away"], g["home"], t), ())}
+                prev = _team_games(G, t, d)[-1]
+                pre = {x: 1.0 for x in played.get(prev + (t,), ())}
+                # recent minutes: mean of each player's last 3 games played for this team
+                hist = {}
+                for kk in _team_games(G, t, d):
+                    for pid, mp in PGk.get(kk + (t,), {}).items(): hist.setdefault(pid, []).append(mp)
+                recent = {pid: sum(v[-3:]) / len(v[-3:]) for pid, v in hist.items()}
+                D["d" + side] = pp.delta(P, pres, actual)
+                D["d" + side + "_pre"] = pp.delta(P, pres, pre)
+                D["d" + side + "_min"] = _minutes_delta(P, PGk, G, t, d, pre, recent)
             pp.K = k
             m = g["mins"] / 48
             out.append(dict(date=d, away=g["away"], home=g["home"], poss=p["poss"], pa=p["pa"], ph=p["ph"],
-                            da=da, dh=dh, apts=g["apts"] / m, hpts=g["hpts"] / m, raw_margin=g["hpts"] - g["apts"],
+                            da=D["da"], dh=D["dh"], da_pre=D["da_pre"], dh_pre=D["dh_pre"], da_min=D["da_min"], dh_min=D["dh_min"],
+                            apts=g["apts"] / m, hpts=g["hpts"] / m, raw_margin=g["hpts"] - g["apts"],
                             raw_total=g["apts"] + g["hpts"]))
         for t in (g["away"], g["home"]): cnt[t] = cnt.get(t, 0) + 1
     return out
 
 
-def adjusted(r, K):
-    s = K * r["poss"] / 100
-    pa = r["pa"] + s * (r["da"] - r["dh"]) / 2
-    ph = r["ph"] + s * (r["dh"] - r["da"]) / 2
+def adjusted(r, K, info=""):
+    """info: "" perfect information, "_pre" pre-game proxy, "_min" minutes-based pre-game proxy."""
+    s = K * r["poss"] / 100; da, dh = r["da" + info], r["dh" + info]
+    pa = r["pa"] + s * (da - dh) / 2
+    ph = r["ph"] + s * (dh - da) / 2
     return pa, ph
 
 
