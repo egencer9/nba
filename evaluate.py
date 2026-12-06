@@ -76,15 +76,15 @@ def adjusted(r, K):
 
 
 def score(recs, K):
-    e = t = mg = w = ll = 0.0
+    e = t = mg = w = ll = br = 0.0
     for r in recs:
         pa, ph = adjusted(r, K); m = ph - pa
         e += abs(pa - r["apts"]) + abs(ph - r["hpts"]); t += abs(pa + ph - r["apts"] - r["hpts"])
         mg += abs(m - (r["hpts"] - r["apts"])); w += (m > 0) == (r["hpts"] > r["apts"])
         q = min(max(pl.Phi(m / pl.SIGMA_M), 1e-6), 1 - 1e-6); y = r["hpts"] > r["apts"]
-        ll -= math.log(q if y else 1 - q)
+        ll -= math.log(q if y else 1 - q); br += (q - y) ** 2
     n = len(recs)
-    return dict(team=e / 2 / n, total=t / n, margin=mg / n, winner=w / n, logloss=ll / n)
+    return dict(team=e / 2 / n, total=t / n, margin=mg / n, winner=w / n, logloss=ll / n, brier=br / n)
 
 
 def main():
@@ -95,7 +95,7 @@ def main():
     for K in grid:
         a, b = score(tune, K), score(hold, K)
         print(f"  K={K:4.2f}  tune margin MAE {a['margin']:.2f}  holdout: team {b['team']:.2f}  total {b['total']:.2f}  "
-              f"margin {b['margin']:.2f}  winner {b['winner']:.0%}  log-loss {b['logloss']:.3f}")
+              f"margin {b['margin']:.2f}  winner {b['winner']:.0%}  log-loss {b['logloss']:.3f}  Brier {b['brier']:.4f}")
     K = min(grid, key=lambda k: score(tune, k)["margin"])
     print(f"  chosen K = {K} (best margin MAE on tune half)")
 
@@ -142,6 +142,11 @@ def main():
         ll = lambda key: sum(-math.log(min(max(r[key] if r["raw_margin"] > 0 else 1 - r[key], 1e-6), 1)) for r in Q) / len(Q)
         for r in Q: r["pb"] = pl.Phi(r["base_m"] / pl.SIGMA_M); r["pv"] = pl.Phi(r["avail_m"] / pl.SIGMA_M)
         print(f"  Win probability log-loss ({len(Q)} games): market {ll('mk_p'):.3f}, model {ll('pb'):.3f}, model+avail {ll('pv'):.3f}")
+        bs = lambda key, R=Q: sum((r[key] - (r["raw_margin"] > 0)) ** 2 for r in R) / len(R)
+        print(f"  Brier score ({len(Q)} games): market {bs('mk_p'):.4f}, model {bs('pb'):.4f}, model+avail {bs('pv'):.4f}")
+        H = Q[len(Q) // 2:]
+        print(f"  Brier score, holdout ({len(H)} games): market {bs('mk_p', H):.4f}, model {bs('pb', H):.4f}, model+avail {bs('pv', H):.4f}")
+        print(f"  Brier of always 50%: 0.2500")
 
 
 if __name__ == "__main__":

@@ -296,3 +296,15 @@ Walk-forward test on 247 games, using who actually played (an upper bound):
 - The market is clearly better than the model. Treat the model as a cross-check, not a source of bets.
 - Re-run `python3 evaluate.py` every few weeks. The spread record at 3+ points is the number to watch.
 - Closing lines for new games: ESPN game pages show them after the game. Collecting them needs Chrome, because ESPN blocks shell requests and betting sites don't load on this network.
+
+## Addendum: Brier score and the second half (249 games, Dec 4 games added)
+
+| | Whole season Brier | Holdout Brier | Holdout margin MAE | Holdout log-loss |
+|---|---|---|---|---|
+| Closing line | **0.2100** | 0.2365 | 9.74 | 0.666 |
+| v1 (K=0) | 0.2183 | 0.2274 | 9.54 | 0.645 |
+| v2 (K=0.5) | 0.2169 | **0.2246** | **9.39** | **0.639** |
+
+- The market dominated the first half (Brier 0.183 vs 0.209; favourites won 73%). From 16 Nov, v2 beat the line on margin and probability, but the 95% bootstrap intervals include zero (margin [−0.25, 0.93], Brier [−0.004, 0.028]). Favourites won only 58% in that stretch.
+- v2 against the spread on the holdout: 74–51 (59.2%).
+- Report: `report_v1_vs_v2.tex`.

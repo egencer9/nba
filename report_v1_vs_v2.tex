@@ -8,17 +8,20 @@
 
 \title{NBA Score Model: Before vs.\ After the Injury Adjustment}
 \author{}
-\date{6 December 2026 \quad (games 20 October -- 4 December 2026)}
+\date{6 December 2026 \quad (games 20 October -- 4 December 2026, 249 test games)}
 
 \begin{document}
 \maketitle
 
 \section*{Summary}
 The version with the injury adjustment (v2) is slightly better than the version without it (v1)
-on every main measure. Its margin error is 9.54 points against 9.70, over 247 games.
-The gain is small and not yet statistically certain, and the betting market beats both versions.
+on margin error (9.39 vs.\ 9.54 points), Brier score (0.2246 vs.\ 0.2274) and log-loss (0.639 vs.\ 0.645)
+on the second half of the season.
+Over the whole season the betting market beats both versions.
+On the second half alone, v2 edged out the market on margin and win probability.
+That difference is within noise.
 
-\textbf{Recommendation:} use v2, but treat neither version as a betting signal.
+\textbf{Recommendation:} use v2. Don't bet on it yet; keep tracking it against the closing line.
 
 \section{The two versions}
 \begin{center}
@@ -68,96 +71,137 @@ v_i = (\text{BPM}_i - R)\,\frac{\overline{\text{MP}}_i}{48},\qquad R = -2,
 \section{How the versions were tested}
 \begin{itemize}
   \item \textbf{Walk-forward:} each game is predicted using only games played before it.
-  \item \textbf{Games:} the 247 games in which both teams had at least 5 earlier games.
-  \item \textbf{Split:} $K$ was chosen on the first 123 games and scored on the last 124.
+  \item \textbf{Games:} the 249 games in which both teams had at least 5 earlier games.
+  \item \textbf{Split:} the first 124 games (to 15 November) were used to choose $K$;
+        the last 125 games (16 November -- 4 December) are the holdout.
   \item \textbf{Availability in the test:} who actually played. This is an upper bound;
         a pre-game injury report knows less, so the real gain will be a little smaller.
   \item \textbf{Market:} ESPN closing spread, total and moneyline for every game.
+        Market win probability = the moneyline's implied probability with the bookmaker margin removed.
+  \item \textbf{Brier score:} $\frac{1}{n}\sum_g (p_g - y_g)^2$, where $p_g$ is the predicted home-win probability
+        and $y_g \in \{0,1\}$ the result. Lower is better; always saying 50\% scores 0.25.
 \end{itemize}
 
-\section{Results: v1 vs.\ v2}
+\section{Results: v1 vs.\ v2 (holdout, 125 games)}
 \begin{center}
 \begin{tabular}{lccc}
 \toprule
-Measure (holdout, 124 games; points per 48 minutes) & v1 & v2 & Better \\
+Measure & v1 & v2 & Better \\
 \midrule
-Margin error (MAE) & 9.70 & \textbf{9.54} & v2 \\
-Team points error (MAE) & 9.09 & \textbf{9.02} & v2 \\
-Total points error (MAE) & 14.97 & 14.97 & tie \\
-Winner picked & \textbf{62\%} & 60\% & v1 \\
-Win-probability log-loss & 0.653 & \textbf{0.646} & v2 \\
+Margin error (MAE, points per 48 min) & 9.54 & \textbf{9.39} & v2 \\
+Team points error (MAE) & 9.13 & \textbf{9.07} & v2 \\
+Total points error (MAE) & 15.19 & 15.19 & tie \\
+Winner picked & \textbf{63\%} & 62\% & v1 \\
+Win-probability log-loss & 0.645 & \textbf{0.639} & v2 \\
+Brier score & 0.2274 & \textbf{0.2246} & v2 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-How the gain depends on $K$ (holdout):
+How the result depends on $K$ (holdout):
 \begin{center}
-\begin{tabular}{cccc}
+\begin{tabular}{ccccc}
 \toprule
-$K$ & Margin MAE & Team MAE & Log-loss \\
+$K$ & Margin MAE & Team MAE & Log-loss & Brier \\
 \midrule
-0 (v1) & 9.70 & 9.09 & 0.653 \\
-0.25 & 9.60 & 9.05 & 0.649 \\
-0.5 (v2) & 9.54 & 9.02 & 0.646 \\
-1.0 & 9.50 & 8.98 & 0.649 \\
+0 (v1) & 9.54 & 9.13 & 0.645 & 0.2274 \\
+0.25 & 9.45 & 9.09 & 0.641 & 0.2255 \\
+0.5 (v2) & 9.39 & 9.07 & \textbf{0.639} & \textbf{0.2246} \\
+0.75 & \textbf{9.35} & 9.05 & 0.640 & 0.2248 \\
+1.0 & 9.36 & \textbf{9.04} & 0.642 & 0.2260 \\
+1.5 & 9.45 & 9.08 & 0.655 & 0.2308 \\
 \bottomrule
 \end{tabular}
 \end{center}
-The first half of the season preferred $K=0.25$ and the second half $0.75$--$1$; $K=0.5$ sits between them.
+The first half preferred $K=0.25$; the holdout is best between $0.5$ and $1$.
+$K=0.5$ gives the best Brier score and log-loss.
 
 \section{Against the betting market}
-All 247 games, raw final scores (overtime included):
+Raw final scores (overtime included).
+
+\subsection*{Accuracy by half of the season}
 \begin{center}
-\begin{tabular}{lccc}
+\begin{tabular}{lcccccc}
 \toprule
- & Margin MAE & Total MAE & Win log-loss \\
+ & \multicolumn{3}{c}{Whole season (249)} & \multicolumn{3}{c}{Holdout (125, from 16 Nov)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ & Margin MAE & Total MAE & Brier & Margin MAE & Total MAE & Brier \\
 \midrule
-\textbf{Closing line} & \textbf{10.66} & \textbf{14.17} & \textbf{0.607} \\
-v1 & 10.91 & 14.81 & 0.628 \\
-v2 & 10.86 & 14.81 & 0.625 \\
+Closing line & \textbf{10.62} & \textbf{14.25} & \textbf{0.2100} & 9.74 & \textbf{14.64} & 0.2365 \\
+v1 & 10.86 & 14.89 & 0.2183 & 9.54 & 15.39 & 0.2274 \\
+v2 & 10.81 & 14.89 & 0.2169 & \textbf{9.39} & 15.39 & \textbf{0.2246} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Betting record when the model disagrees with the line (pushes skipped; break-even at $-110$ is 52.4\%):
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{First half (124, to 15 Nov)} & \multicolumn{3}{c}{Holdout (125)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+ & Brier & Log-loss & Winner & Brier & Log-loss & Winner \\
+\midrule
+Closing line & \textbf{0.1833} & \textbf{0.546} & \textbf{73\%} & 0.2365 & 0.666 & 58\% \\
+v1 & 0.2092 & 0.608 & 68\% & 0.2274 & 0.645 & \textbf{63\%} \\
+v2 & 0.2091 & 0.609 & 70\% & \textbf{0.2246} & \textbf{0.639} & 62\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{First half:} the market was far better. The model had only 5--12 games per team to learn from.
+  \item \textbf{Holdout:} v2 beat the closing line on margin (9.39 vs.\ 9.74) and Brier score (0.2246 vs.\ 0.2365).
+        The market still won on totals.
+  \item \textbf{How certain:} bootstrap 95\% intervals for market minus v2 on the holdout are
+        $[-0.25,\ 0.93]$ points for margin MAE and $[-0.004,\ 0.028]$ for the Brier score.
+        Both include zero, so this is not yet a proven edge.
+        The market's holdout was also unusually poor: favourites won only 58\% of games, against 73\% earlier.
+\end{itemize}
+
+\subsection*{Betting record when the model disagrees with the line}
+Pushes skipped; break-even at $-110$ is 52.4\%.
 \begin{center}
 \begin{tabular}{lcc}
 \toprule
- & v1 & v2 \\
+Whole season & v1 & v2 \\
 \midrule
-Spread, all games & 131--116 (53.0\%) & 132--115 (53.4\%) \\
-Spread, disagreement $\ge 3$ points & 71--50 (58.7\%) & 67--49 (57.8\%) \\
+Spread, all games & 133--116 (53.4\%) & 134--115 (53.8\%) \\
+Spread, disagreement $\ge 3$ points & 73--50 (59.3\%) & 69--49 (58.5\%) \\
 Spread, disagreement $\ge 5$ points & 38--26 (59.4\%) & 34--25 (57.6\%) \\
-Totals, all games & 103--144 (41.7\%) & 103--144 (41.7\%) \\
+Totals, all games & 103--146 (41.4\%) & 103--146 (41.4\%) \\
+\midrule
+Spread, holdout only (v2) & & 74--51 (59.2\%) \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Best mix of market and model, $\hat m = \text{market} + w\,(\text{model} - \text{market})$:
+\subsection*{Best mix of market and model (whole season)}
+$\hat m = \text{market} + w\,(\text{model} - \text{market})$:
 \begin{center}
 \begin{tabular}{lcc}
 \toprule
  & $w$ for margin & $w$ for total \\
 \midrule
-v1 & $+0.15 \pm 0.20$ & $-0.43 \pm 0.31$ \\
-v2 & $+0.20 \pm 0.21$ & $-0.43 \pm 0.31$ \\
+v1 & $+0.16 \pm 0.20$ & $-0.44 \pm 0.31$ \\
+v2 & $+0.20 \pm 0.21$ & $-0.44 \pm 0.31$ \\
 \bottomrule
 \end{tabular}
 \end{center}
-Neither weight is clearly different from zero, so neither version adds reliable information to the closing line.
+Neither weight is clearly different from zero.
 
 \section{Interpretation}
 \begin{itemize}
-  \item \textbf{v2 is better, by a small margin.} It wins on margin error, team error and probability quality.
-        The gain is about 0.16 points of margin error, which 124 games cannot yet confirm statistically.
+  \item \textbf{v2 is better than v1, by a small margin.} It wins on margin error, team error, log-loss and
+        Brier score. v1 picked one more winner in 125 games.
   \item \textbf{Why the gain is small.} Long absences are already in the team ratings,
         so the adjustment matters mainly for players who are newly out or resting.
         Those games are rare, but in them v1 can be badly wrong.
-  \item \textbf{Where v1 looks better.} It picked 2 points more winners and had a slightly better spread record
-        at 3+ points of disagreement (58.7\% vs.\ 57.8\%). Both differences are within noise.
-  \item \textbf{The market beats both.} The closing line prices injuries, lineups and news faster.
-        The 58\% spread record at 3+ points ($p \approx 0.07$) is the one sign of an edge and needs a few hundred more games.
-        Model totals have no value against the market.
+  \item \textbf{The model is improving relative to the market as the season goes on.}
+        Early on, with few games per team, the market was far ahead.
+        From mid-November v2 matched or beat the closing line on sides and probabilities.
+        That is a hopeful sign, but 125 games cannot separate skill from luck,
+        and the market had an unusually bad stretch.
+  \item \textbf{Totals:} the market is better throughout. Model totals have no value against the line.
 \end{itemize}
 
 \section{Recommendation}
@@ -165,9 +209,10 @@ Neither weight is clearly different from zero, so neither version adds reliable 
   \item Use v2 (\texttt{main}, $K = 0.5$) for projections.
   \item Enter late scratches and rest days in \texttt{availability.csv} close to tip-off;
         the injury list can lag by hours.
-  \item Treat a large difference from the line as a question (probably news the model lacks), not as a bet.
-  \item Re-run \texttt{python3 evaluate.py} every few weeks. Watch the spread record at 3+ points:
-        if it stays above 55\% over several hundred games, it is worth taking seriously.
+  \item Don't bet on the model yet, and never on totals.
+  \item Re-run \texttt{python3 evaluate.py} every few weeks. Watch two numbers on new games:
+        the spread record at 3+ points of disagreement, and the Brier score against the market's.
+        If v2 stays ahead over a few hundred more games, the edge is worth taking seriously.
 \end{enumerate}
 
 \end{document}
