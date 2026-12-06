@@ -1,0 +1,188 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+
+\title{NBA Full-Game Model: Current Version and the Reasons Behind It}
+\author{}
+\date{6 December 2026 \quad (\texttt{main} branch, \texttt{pipeline.py} + \texttt{players.py})}
+
+\begin{document}
+\maketitle
+
+\section*{Summary}
+The model projects each team's points as
+\emph{expected possessions} $\times$ \emph{the average of its offensive efficiency and the opponent's defensive efficiency},
+weights recent games more, adds a small home edge, and adjusts for players who are missing tonight.
+It turns the projected margin and total into win and over/under probabilities and fair decimal odds.
+
+Every part below is there because it helped in a walk-forward test, or because a simpler choice did as well.
+Over 249 test games it is about as accurate as its predecessor and slightly behind the closing betting line.
+It is a projection and cross-check tool, not a betting system.
+
+\section{Data}
+\begin{itemize}
+  \item \textbf{Team box scores} (FGA, ORB, TOV, FTA, points) for every game, from Basketball-Reference team game logs.
+        Each game must agree in both teams' logs.
+  \item \textbf{Player box scores} (minutes, per-game BPM) for every game: 7{,}181 player-games.
+        Last season's BPM is used as a prior.
+  \item \textbf{Injury list} from Basketball-Reference, plus \texttt{availability.csv} for late news.
+  \item \textbf{Market lines} (optional): \texttt{lines.csv} for upcoming games.
+\end{itemize}
+\textit{Why these sources:} Basketball-Reference allows scripted downloads and covers everything the formula needs.
+ESPN and NBA.com block them. Every quantity uses only games played \emph{before} the game being predicted.
+
+\section{The model, step by step}
+
+\subsection{Possessions in a past game}
+\[
+\text{Poss}_{X,g} = \text{FGA} - \text{ORB} + \text{TOV} + 0.44\,\text{FTA},\qquad
+\text{Poss}_g = \tfrac12(\text{Poss}_{A,g} + \text{Poss}_{B,g}),\qquad
+\text{Pace}_g = \text{Poss}_g\cdot\frac{48}{48+5\,\text{OT}_g}.
+\]
+\textit{Why:} the standard box-score estimate of how many possessions a team had.
+Both teams have the same number, so averaging the two estimates halves the noise.
+Scaling to 48 minutes stops overtime games from looking fast.
+Building pace from box scores (rather than a published season pace) also avoids using future games.
+
+\subsection{Recency weighting}
+\[
+w_g = 0.5^{\,d_g/30}\qquad (d_g = \text{days before the game being predicted}).
+\]
+\textit{Why:} teams change during a season. This was the single most useful ingredient:
+without it the error rose from 9.09 to 9.40 points per team.
+Half-lives from 20 to 90 days scored almost the same; 30 sits in that flat range.
+
+\subsection{Pace and expected possessions}
+\[
+\text{Pace}_X = \frac{\sum w_g\,\text{Pace}_g + 3\,\text{Pace}_{\text{lg}}}{\sum w_g + 3},\qquad
+\boxed{\widehat{\text{Poss}} = \text{Pace}_A + \text{Pace}_B - \text{Pace}_{\text{lg}}}
+\]
+\textit{Why:} each team pushes the tempo away from the league average by its own amount, so the effects add.
+Two fast teams play faster than either one's average.
+The 3-game prior at league pace matters only in the first days of the season.
+
+\subsection{Efficiencies}
+\[
+\text{Off}_X = 100\,\frac{\sum w_g\,\text{PTS}_{X,g}}{\sum w_g\,\text{Poss}_g},\qquad
+\text{Def}_X = 100\,\frac{\sum w_g\,\text{OppPTS}_{X,g}}{\sum w_g\,\text{Poss}_g}.
+\]
+\textit{Why:} points per 100 possessions separate how well a team scores from how fast it plays.
+
+\subsection{Projected points}
+\[
+\boxed{\widehat{\text{PTS}}_A = \widehat{\text{Poss}}\cdot\frac{\text{Off}_A + \text{Def}_B}{200} \pm 0.65}
+\qquad(+\text{ home},\ -\text{ away}).
+\]
+\textit{Why:} a team's scoring rate tonight is the average of how well it usually scores and how much its opponent usually allows.
+This is the project's original idea, and it beat every richer alternative tried (Section~4).
+The home term is half the measured home margin of about 1.3 points.
+It is smaller than the old NBA rule of thumb, and that matches this season's data.
+
+\subsection{Availability adjustment (injuries, rest, trades)}
+\[
+v_i = (\text{BPM}_i + 2)\,\frac{\overline{\text{MP}}_i}{48},\qquad
+\Delta_X = K\sum_i v_i\,(\text{avail}_i - \text{pres}_i),\qquad K = 0.5,
+\]
+\[
+\widehat{\text{PTS}}_A \mathrel{+}= \frac{\widehat{\text{Poss}}}{100}\cdot\frac{\Delta_A-\Delta_H}{2},\qquad
+\widehat{\text{PTS}}_H \mathrel{+}= \frac{\widehat{\text{Poss}}}{100}\cdot\frac{\Delta_H-\Delta_A}{2}.
+\]
+\begin{itemize}
+  \item $v_i$: points per 100 possessions player $i$ adds over a replacement-level player (BPM $-2$).
+        $\text{BPM}_i$ is shrunk toward last season's value with a 400-minute prior.
+  \item $\text{pres}_i$: recency-weighted share of the team's recent games player $i$ played.
+  \item $\text{avail}_i$: 0 out, 0.15 doubtful, 0.5 questionable, 0.6 day to day, 0.9 probable, 1 otherwise.
+        A traded player counts for his new team.
+\end{itemize}
+\textit{Why this form:} the team ratings already reflect whoever played in recent games.
+So the model adjusts only for the \emph{difference} between those players and tonight's.
+A player out for a month is already in the ratings and costs nothing extra; a star ruled out today does.
+One formula covers injuries, rest days and trades.
+
+\textit{Why $K = 0.5$:} BPM overstates how much a single absence costs, because team-mates absorb minutes and usage.
+Choosing $K$ walk-forward (each game uses only earlier games) on pre-game information lands on 0.5.
+
+\textit{Why it is kept although its benefit is unproven:} over the season it is level with the model without it
+(margin error $+0.01$, 95\% interval $[-0.19, +0.22]$). On average it costs nothing,
+and it guards against the rare game where a star's late absence makes the unadjusted model badly wrong.
+
+\subsection{Probabilities and fair odds}
+\[
+\hat m = \widehat{\text{PTS}}_H - \widehat{\text{PTS}}_A,\quad \hat T = \widehat{\text{PTS}}_H + \widehat{\text{PTS}}_A,
+\]
+\[
+P(\text{home win}) = \Phi\!\left(\frac{\hat m}{14}\right),\quad
+P(\text{home covers } s) = \Phi\!\left(\frac{\hat m + s}{14}\right),\quad
+P(\text{over } L) = \Phi\!\left(\frac{\hat T - L}{18}\right),\quad
+\text{Odds} = \frac{1}{P}.
+\]
+\textit{Why 14 and 18:} they match the model's own error spread.
+Fitted walk-forward, the margin residual SD is 14.8--14.9, and using it instead of 14 does not improve the Brier score.
+The smaller 12--13 often quoted for the NBA is the spread around the \emph{market} line (13.4 here), which is more accurate than this model.
+With $\sigma = 11$ the model was overconfident (games rated 77\% were won 63\% of the time).
+Odds are fair odds with no bookmaker margin.
+
+\section{What the pipeline does}
+\begin{enumerate}
+  \item Downloads team game logs, schedules, every box score and the injury list (cached, 3.5 s between requests).
+  \item Builds ratings and player values from games before each upcoming game.
+  \item Projects score, margin, total, win probability and fair odds; adds spread and total odds where \texttt{lines.csv} has a line.
+  \item Writes \texttt{data/predictions\_<date>.csv} and \texttt{.html}, listing the missing players and each team's adjustment.
+\end{enumerate}
+
+\section{What is left out, and why}
+\begin{center}
+\begin{tabular}{p{5.2cm}p{9.3cm}}
+\toprule
+Tried & Why it is not in the model \\
+\midrule
+Opponent-adjusted ratings with last-season priors (ridge, ``v2 model'') & Worse (9.28 vs.\ 9.09 error per team) and overconfident; about 20 games per team can't support 60+ parameters. Re-test around February. \\
+Back-to-back and rest-day terms & Effects of $-0.5$ to $+0.7$ points; slightly worse on new games. Player rest is handled by the availability adjustment instead. \\
+NBA Cup indicator & Helped totals a little, not team scores. \\
+Shrinking efficiencies to the league mean & Not chosen by tuning; recency weighting already stabilises them. \\
+First-quarter models & A team's Q1 scoring doesn't carry over (split-half correlation $-0.16$). \\
+Minutes-based presence & Best variant so far, but not proven; tracked on new games. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{How good it is}
+Walk-forward, 249 games, raw final scores:
+\begin{center}
+\begin{tabular}{lccc}
+\toprule
+ & Margin MAE & Total MAE & Brier (win) \\
+\midrule
+Closing betting line & \textbf{10.62} & \textbf{14.25} & \textbf{0.2100} \\
+Current model & 10.87 & 14.89 & 0.2172 \\
+Same without availability & 10.86 & 14.89 & 0.2183 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item The market is ahead over the season. From mid-November the model was level with or slightly ahead of it, but not significantly.
+  \item No betting record is significant (against the spread 137--112, $z = 0.8$).
+  \item Expect about 9 points of error per team, about 11 on the margin and about 15 on the total.
+\end{itemize}
+
+\section{Known weaknesses}
+\begin{itemize}
+  \item \textbf{League scoring level lags.} With 30-day weighting, the model followed this season's fall in scoring late.
+        It was 3.4 points too high on totals from mid-November. Don't use its totals against the market.
+  \item \textbf{Injury news can lag.} The Basketball-Reference list can be hours behind; enter late news in \texttt{availability.csv}.
+  \item \textbf{BPM is crude.} It misses much of defence and who takes over a missing player's minutes.
+\end{itemize}
+
+\section{How to use it}
+\begin{itemize}
+  \item Use the projections and fair odds to judge whether a price looks reasonable.
+        A large gap from the market usually means news the model lacks.
+  \item For sides, the best rule now is: market $+\ 0.2\times$(model $-$ market). For totals, use the market.
+  \item Re-run \texttt{review.py} after 300--400 more games before changing any of this.
+\end{itemize}
+
+\end{document}
